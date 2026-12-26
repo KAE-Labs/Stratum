@@ -5,8 +5,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/docker/docker/pkg/stdcopy"
 	"github.com/KAE-Labs/stratum/backend/docker"
+	"github.com/moby/moby/api/pkg/stdcopy"
 )
 
 // tailClient is the subset of docker.Client used by tailer (allows stub in tests).

@@ -5,9 +5,9 @@ import (
 	"io"
 	"strings"
 
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/api/types/events"
-	"github.com/docker/docker/api/types/filters"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/events"
+	"github.com/moby/moby/client"
 )
 
 // ContainerLogs returns a streaming reader of a container's logs. With
@@ -15,7 +15,7 @@ import (
 // Timestamps are included (RFC3339Nano prefix per line). The stream is
 // stdcopy-multiplexed unless the container has a TTY (check Inspect().Tty).
 func (c *Client) ContainerLogs(ctx context.Context, id, tail string, follow bool) (io.ReadCloser, error) {
-	return c.cli.ContainerLogs(ctx, id, container.LogsOptions{
+	return c.cli.ContainerLogs(ctx, id, client.ContainerLogsOptions{
 		ShowStdout: true,
 		ShowStderr: true,
 		Follow:     follow,
@@ -58,7 +58,7 @@ func mapSummary(s container.Summary) ContainerInfo {
 		Name:           name,
 		Image:          s.Image,
 		ImageID:        s.ImageID,
-		State:          s.State,
+		State:          string(s.State),
 		ComposeProject: s.Labels["com.docker.compose.project"],
 		ComposeService: s.Labels["com.docker.compose.service"],
 		HealthStatus:   parseHealthStatus(s.Status),
@@ -93,12 +93,12 @@ func mapEventAction(raw string) string {
 
 // ContainerList returns all containers (running and stopped).
 func (c *Client) ContainerList(ctx context.Context) ([]ContainerInfo, error) {
-	summaries, err := c.cli.ContainerList(ctx, container.ListOptions{All: true})
+	list, err := c.cli.ContainerList(ctx, client.ContainerListOptions{All: true})
 	if err != nil {
 		return nil, err
 	}
-	result := make([]ContainerInfo, len(summaries))
-	for i, s := range summaries {
+	result := make([]ContainerInfo, len(list.Items))
+	for i, s := range list.Items {
 		result[i] = mapSummary(s)
 	}
 	return result, nil
@@ -111,15 +111,15 @@ func (c *Client) Events(ctx context.Context) (<-chan ContainerEvent, <-chan erro
 	evCh := make(chan ContainerEvent)
 	errCh := make(chan error, 1)
 
-	f := filters.NewArgs(filters.Arg("type", string(events.ContainerEventType)))
-	msgCh, sdkErrCh := c.cli.Events(ctx, events.ListOptions{Filters: f})
+	f := make(client.Filters).Add("type", string(events.ContainerEventType))
+	stream := c.cli.Events(ctx, client.EventsListOptions{Filters: f})
 
 	go func() {
 		defer close(evCh)
 		defer close(errCh)
 		for {
 			select {
-			case msg, ok := <-msgCh:
+			case msg, ok := <-stream.Messages:
 				if !ok {
 					return
 				}
@@ -127,7 +127,7 @@ func (c *Client) Events(ctx context.Context) (<-chan ContainerEvent, <-chan erro
 					ContainerID: msg.Actor.ID,
 					Action:      mapEventAction(string(msg.Action)),
 				}
-			case err, ok := <-sdkErrCh:
+			case err, ok := <-stream.Err:
 				if !ok {
 					return
 				}

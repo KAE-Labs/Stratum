@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/docker/docker/api/types/container"
 	"github.com/google/uuid"
+	"github.com/moby/moby/api/types/container"
 
 	"github.com/KAE-Labs/stratum/backend/db"
 	"github.com/KAE-Labs/stratum/backend/docker"

@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	dockerclient "github.com/docker/docker/client"
+	dockerclient "github.com/moby/moby/client"
 )
 
 // dialTimeout is the TCP dial deadline for remote Docker endpoints.
@@ -37,9 +37,9 @@ type Client struct {
 //   - endpoint != ""  -> client.WithHost(endpoint) (e.g. "tcp://host:2376")
 //   - tls != nil      -> build a *tls.Config from the PEM material and apply via WithHTTPClient
 //
-// WithAPIVersionNegotiation is always applied.
+// The client negotiates the API version by default.
 func New(endpoint string, tlsCfg *TLS) (*Client, error) {
-	opts := []dockerclient.Opt{dockerclient.WithAPIVersionNegotiation()}
+	var opts []dockerclient.Opt
 
 	if endpoint == "" {
 		opts = append(opts, dockerclient.FromEnv)
@@ -59,7 +59,7 @@ func New(endpoint string, tlsCfg *TLS) (*Client, error) {
 		opts = append(opts, dockerclient.WithHTTPClient(newHTTPClient(nil)))
 	}
 
-	cli, err := dockerclient.NewClientWithOpts(opts...)
+	cli, err := dockerclient.New(opts...)
 	if err != nil {
 		return nil, fmt.Errorf("docker: new client: %w", err)
 	}
@@ -128,7 +128,7 @@ func buildTLSConfig(t *TLS) (*tls.Config, error) {
 
 // Ping checks daemon reachability and returns the negotiated API version string.
 func (c *Client) Ping(ctx context.Context) (string, error) {
-	ping, err := c.cli.Ping(ctx)
+	ping, err := c.cli.Ping(ctx, dockerclient.PingOptions{})
 	if err != nil {
 		return "", err
 	}

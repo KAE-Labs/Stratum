@@ -12,11 +12,13 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/netip"
 	"strconv"
 	"strings"
 
 	cerrdefs "github.com/containerd/errdefs"
-	"github.com/docker/docker/api/types/container"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/client"
 )
 
 // Mount is a faithful subset of a container mount point.
@@ -32,24 +34,24 @@ type Mount struct {
 // InspectInfo is a faithful subset of container.InspectResponse, broadened for
 // SP5 (Mounts), SP8 (Privileged/Caps/namespaces), and Update (RepoDigests).
 type InspectInfo struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`         // leading "/" stripped
-	Image       string   `json:"image"`        // Config.Image
-	ImageID     string   `json:"image_id"`     // .Image (the sha256 image id)
-	State       string   `json:"state"`        // .State.Status (running|exited|...)
-	ConfigUser  string   `json:"config_user"`  // .Config.User (reflects runtime --user merged over image USER)
-	Tty         bool     `json:"tty"`          // .Config.Tty (drives log-stream demux)
-	Mounts      []Mount  `json:"mounts"`
-	Privileged  bool     `json:"privileged"`   // .HostConfig.Privileged
-	CapAdd      []string `json:"cap_add"`      // .HostConfig.CapAdd
-	CapDrop     []string `json:"cap_drop"`     // .HostConfig.CapDrop
-	PidMode     string   `json:"pid_mode"`     // .HostConfig.PidMode
-	NetworkMode string   `json:"network_mode"` // .HostConfig.NetworkMode
-	SecurityOpt []string `json:"security_opt"` // .HostConfig.SecurityOpt (seccomp/apparmor=unconfined)
-	Devices     []string `json:"devices"`      // .HostConfig.Devices as "host:container"
-	UsernsMode  string   `json:"userns_mode"`  // .HostConfig.UsernsMode
-	Ports       []PortBinding `json:"ports"`   // published ports from NetworkSettings.Ports
-	RepoDigests []string `json:"repo_digests"` // always empty here; fill via ImageInspect(ImageID)
+	ID          string        `json:"id"`
+	Name        string        `json:"name"`        // leading "/" stripped
+	Image       string        `json:"image"`       // Config.Image
+	ImageID     string        `json:"image_id"`    // .Image (the sha256 image id)
+	State       string        `json:"state"`       // .State.Status (running|exited|...)
+	ConfigUser  string        `json:"config_user"` // .Config.User (reflects runtime --user merged over image USER)
+	Tty         bool          `json:"tty"`         // .Config.Tty (drives log-stream demux)
+	Mounts      []Mount       `json:"mounts"`
+	Privileged  bool          `json:"privileged"`   // .HostConfig.Privileged
+	CapAdd      []string      `json:"cap_add"`      // .HostConfig.CapAdd
+	CapDrop     []string      `json:"cap_drop"`     // .HostConfig.CapDrop
+	PidMode     string        `json:"pid_mode"`     // .HostConfig.PidMode
+	NetworkMode string        `json:"network_mode"` // .HostConfig.NetworkMode
+	SecurityOpt []string      `json:"security_opt"` // .HostConfig.SecurityOpt (seccomp/apparmor=unconfined)
+	Devices     []string      `json:"devices"`      // .HostConfig.Devices as "host:container"
+	UsernsMode  string        `json:"userns_mode"`  // .HostConfig.UsernsMode
+	Ports       []PortBinding `json:"ports"`        // published ports from NetworkSettings.Ports
+	RepoDigests []string      `json:"repo_digests"` // always empty here; fill via ImageInspect(ImageID)
 }
 
 // PortBinding is one published container port -> host binding.
@@ -97,7 +99,7 @@ func mapInspect(r container.InspectResponse) InspectInfo {
 	)
 
 	if r.State != nil {
-		state = r.State.Status
+		state = string(r.State.Status)
 	}
 	if r.Config != nil {
 		configUser = r.Config.User
@@ -152,7 +154,8 @@ func mapInspect(r container.InspectResponse) InspectInfo {
 }
 
 // mapPorts extracts published port bindings from NetworkSettings.Ports, skipping
-// EXPOSE-only ports (nil/empty binding slice). The map key is "port/proto".
+// EXPOSE-only ports (nil/empty binding slice). An unset host IP is
+// reported as "".
 func mapPorts(r container.InspectResponse) []PortBinding {
 	if r.NetworkSettings == nil {
 		return []PortBinding{}
@@ -162,13 +165,13 @@ func mapPorts(r container.InspectResponse) []PortBinding {
 		if len(bindings) == 0 {
 			continue // EXPOSE-only, not published
 		}
-		cport, proto := splitPortProto(string(portProto))
+		cport, proto := int(portProto.Num()), string(portProto.Proto())
 		for _, b := range bindings {
 			hp, _ := strconv.Atoi(b.HostPort)
 			out = append(out, PortBinding{
 				ContainerPort: cport,
 				Protocol:      proto,
-				HostIP:        b.HostIP,
+				HostIP:        addrString(b.HostIP),
 				HostPort:      hp,
 			})
 		}
@@ -176,25 +179,32 @@ func mapPorts(r container.InspectResponse) []PortBinding {
 	return out
 }
 
-// splitPortProto parses "80/tcp" into (80, "tcp").
-func splitPortProto(s string) (int, string) {
-	port, proto, found := strings.Cut(s, "/")
-	if !found {
-		proto = "tcp"
+// addrString formats an address, giving "" for an unset one rather than the
+// "invalid IP" that its own String method returns.
+func addrString(a netip.Addr) string {
+	if !a.IsValid() {
+		return ""
 	}
-	p, _ := strconv.Atoi(port)
-	return p, proto
+	return a.String()
+}
+
+// prefixString is addrString for a CIDR prefix.
+func prefixString(p netip.Prefix) string {
+	if !p.IsValid() {
+		return ""
+	}
+	return p.String()
 }
 
 // Inspect returns a subset of container inspect data for the given container ID
 // or name. The leading "/" is stripped from Name. RepoDigests is always empty;
 // callers needing it should call ImageInspect with the returned ImageID.
 func (c *Client) Inspect(ctx context.Context, id string) (InspectInfo, error) {
-	r, err := c.cli.ContainerInspect(ctx, id)
+	r, err := c.cli.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
 	if err != nil {
 		return InspectInfo{}, err
 	}
-	return mapInspect(r), nil
+	return mapInspect(r.Container), nil
 }
 
 // ErrFileNotFoundInContainer is returned by CopyFromContainer when the
@@ -243,12 +253,12 @@ func firstFileFromTar(r io.Reader) ([]byte, error) {
 // the image/RW layer). If the path does not exist,
 // ErrFileNotFoundInContainer is returned.
 func (c *Client) CopyFromContainer(ctx context.Context, id, srcPath string) ([]byte, error) {
-	rc, _, err := c.cli.CopyFromContainer(ctx, id, srcPath)
+	res, err := c.cli.CopyFromContainer(ctx, id, client.CopyFromContainerOptions{SourcePath: srcPath})
 	if err != nil {
 		return nil, mapCopyErr(err)
 	}
-	defer rc.Close()
-	return firstFileFromTar(rc)
+	defer res.Content.Close()
+	return firstFileFromTar(res.Content)
 }
 
 // TopResult is the container's process list.
@@ -261,7 +271,7 @@ type TopResult struct {
 // `docker top`). Returns an error for stopped containers — the daemon rejects
 // the call; callers should guard on container state before calling.
 func (c *Client) Top(ctx context.Context, id string) (TopResult, error) {
-	resp, err := c.cli.ContainerTop(ctx, id, nil)
+	resp, err := c.cli.ContainerTop(ctx, id, client.ContainerTopOptions{})
 	if err != nil {
 		return TopResult{}, err
 	}

@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/pkg/stdcopy"
+	"github.com/moby/moby/api/pkg/stdcopy"
+	"github.com/moby/moby/client"
 )
 
 // ErrNoShellInContainer is returned when the container can't run the listing
@@ -48,7 +48,7 @@ done`
 // ExecCapture runs argv inside a (running) container and returns stdout and the
 // process exit code. stderr is demultiplexed and discarded.
 func (c *Client) ExecCapture(ctx context.Context, id string, argv []string) (stdout string, exitCode int, err error) {
-	created, err := c.cli.ContainerExecCreate(ctx, id, container.ExecOptions{
+	created, err := c.cli.ExecCreate(ctx, id, client.ExecCreateOptions{
 		Cmd:          argv,
 		AttachStdout: true,
 		AttachStderr: true,
@@ -56,7 +56,7 @@ func (c *Client) ExecCapture(ctx context.Context, id string, argv []string) (std
 	if err != nil {
 		return "", 0, err
 	}
-	att, err := c.cli.ContainerExecAttach(ctx, created.ID, container.ExecAttachOptions{})
+	att, err := c.cli.ExecAttach(ctx, created.ID, client.ExecAttachOptions{})
 	if err != nil {
 		return "", 0, err
 	}
@@ -66,7 +66,7 @@ func (c *Client) ExecCapture(ctx context.Context, id string, argv []string) (std
 	if _, err := stdcopy.StdCopy(&out, &errb, io.LimitReader(att.Reader, maxExecOutput)); err != nil && !errors.Is(err, io.EOF) {
 		return "", 0, err
 	}
-	insp, err := c.cli.ContainerExecInspect(ctx, created.ID)
+	insp, err := c.cli.ExecInspect(ctx, created.ID, client.ExecInspectOptions{})
 	if err != nil {
 		return out.String(), 0, err
 	}

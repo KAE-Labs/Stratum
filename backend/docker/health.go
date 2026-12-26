@@ -3,6 +3,8 @@ package docker
 import (
 	"context"
 	"time"
+
+	"github.com/moby/moby/client"
 )
 
 // HealthLogEntry is one healthcheck probe result.
@@ -29,10 +31,11 @@ type HealthReport struct {
 // ContainerHealth returns a container's healthcheck config + recent probe
 // results from a single inspect.
 func (c *Client) ContainerHealth(ctx context.Context, id string) (HealthReport, error) {
-	insp, err := c.cli.ContainerInspect(ctx, id)
+	res, err := c.cli.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
 	if err != nil {
 		return HealthReport{}, err
 	}
+	insp := res.Container
 	r := HealthReport{Status: "none"}
 
 	if hc := insp.Config.Healthcheck; hc != nil && len(hc.Test) > 0 && !isDisabledHealthcheck(hc.Test) {

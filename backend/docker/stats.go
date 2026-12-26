@@ -5,7 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/docker/docker/api/types/container"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/client"
 )
 
 // StatSample is a single raw stats reading for one container. CPU is reported as
@@ -26,7 +27,7 @@ type StatSample struct {
 // counters. It uses the non-streaming one-shot endpoint (no priming); CPU
 // percentage is derived by the caller from consecutive samples.
 func (c *Client) StatsOneShot(ctx context.Context, id string) (StatSample, error) {
-	resp, err := c.cli.ContainerStatsOneShot(ctx, id)
+	resp, err := c.cli.ContainerStats(ctx, id, client.ContainerStatsOptions{})
 	if err != nil {
 		return StatSample{}, err
 	}

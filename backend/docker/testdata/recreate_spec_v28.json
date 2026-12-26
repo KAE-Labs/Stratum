@@ -1,0 +1,200 @@
+{
+  "name": "stratum-spec-src",
+  "config": {
+    "Hostname": "web",
+    "Domainname": "",
+    "User": "",
+    "AttachStdin": false,
+    "AttachStdout": false,
+    "AttachStderr": false,
+    "ExposedPorts": {
+      "80/tcp": {},
+      "81/udp": {}
+    },
+    "Tty": false,
+    "OpenStdin": false,
+    "StdinOnce": false,
+    "Env": [
+      "A=b",
+      "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    ],
+    "Cmd": [
+      "sleep",
+      "3600"
+    ],
+    "Healthcheck": {
+      "Test": [
+        "CMD-SHELL",
+        "true"
+      ]
+    },
+    "Image": "alpine:3.20",
+    "Volumes": null,
+    "WorkingDir": "/",
+    "Entrypoint": null,
+    "OnBuild": null,
+    "Labels": {
+      "x": "y"
+    },
+    "StopTimeout": 1
+  },
+  "host_config": {
+    "Binds": [
+      "stratum-spec-vol:/data"
+    ],
+    "ContainerIDFile": "",
+    "LogConfig": {
+      "Type": "json-file",
+      "Config": {}
+    },
+    "NetworkMode": "bridge",
+    "PortBindings": {
+      "80/tcp": [
+        {
+          "HostIp": "127.0.0.1",
+          "HostPort": "18099"
+        }
+      ],
+      "81/udp": [
+        {
+          "HostIp": "",
+          "HostPort": "18098"
+        }
+      ]
+    },
+    "RestartPolicy": {
+      "Name": "unless-stopped",
+      "MaximumRetryCount": 0
+    },
+    "AutoRemove": false,
+    "VolumeDriver": "",
+    "VolumesFrom": null,
+    "ConsoleSize": [
+      0,
+      0
+    ],
+    "CapAdd": [
+      "CAP_NET_ADMIN"
+    ],
+    "CapDrop": null,
+    "CgroupnsMode": "private",
+    "Dns": [
+      "1.1.1.1"
+    ],
+    "DnsOptions": [],
+    "DnsSearch": [],
+    "ExtraHosts": [
+      "a:10.0.0.1"
+    ],
+    "GroupAdd": null,
+    "IpcMode": "private",
+    "Cgroup": "",
+    "Links": null,
+    "OomScoreAdj": 0,
+    "PidMode": "",
+    "Privileged": false,
+    "PublishAllPorts": false,
+    "ReadonlyRootfs": false,
+    "SecurityOpt": null,
+    "UTSMode": "",
+    "UsernsMode": "",
+    "ShmSize": 67108864,
+    "Runtime": "runc",
+    "Isolation": "",
+    "CpuShares": 0,
+    "Memory": 67108864,
+    "NanoCpus": 0,
+    "CgroupParent": "",
+    "BlkioWeight": 0,
+    "BlkioWeightDevice": [],
+    "BlkioDeviceReadBps": [],
+    "BlkioDeviceWriteBps": [],
+    "BlkioDeviceReadIOps": [],
+    "BlkioDeviceWriteIOps": [],
+    "CpuPeriod": 0,
+    "CpuQuota": 0,
+    "CpuRealtimePeriod": 0,
+    "CpuRealtimeRuntime": 0,
+    "CpusetCpus": "",
+    "CpusetMems": "",
+    "Devices": [],
+    "DeviceCgroupRules": null,
+    "DeviceRequests": null,
+    "MemoryReservation": 0,
+    "MemorySwap": 134217728,
+    "MemorySwappiness": null,
+    "OomKillDisable": null,
+    "PidsLimit": null,
+    "Ulimits": [],
+    "CpuCount": 0,
+    "CpuPercent": 0,
+    "IOMaximumIOps": 0,
+    "IOMaximumBandwidth": 0,
+    "MaskedPaths": [
+      "/proc/acpi",
+      "/proc/asound",
+      "/proc/interrupts",
+      "/proc/kcore",
+      "/proc/keys",
+      "/proc/latency_stats",
+      "/proc/sched_debug",
+      "/proc/scsi",
+      "/proc/timer_list",
+      "/proc/timer_stats",
+      "/sys/devices/virtual/powercap",
+      "/sys/firmware"
+    ],
+    "ReadonlyPaths": [
+      "/proc/bus",
+      "/proc/fs",
+      "/proc/irq",
+      "/proc/sys",
+      "/proc/sysrq-trigger"
+    ]
+  },
+  "endpoints": {
+    "bridge": {
+      "IPAMConfig": null,
+      "Links": null,
+      "Aliases": null,
+      "MacAddress": "d2:2e:22:0a:1e:e9",
+      "DriverOpts": null,
+      "GwPriority": 0,
+      "NetworkID": "25b5ed37b0a34117eab1ee8772ed04760b5475dc9eadddae669b8e10505d46c3",
+      "EndpointID": "79641edb9eb23326a5d21eb5ef1fb3f4f928421cd734e805283e6bab501e6045",
+      "Gateway": "172.17.0.1",
+      "IPAddress": "172.17.0.3",
+      "IPPrefixLen": 16,
+      "IPv6Gateway": "",
+      "GlobalIPv6Address": "",
+      "GlobalIPv6PrefixLen": 0,
+      "DNSNames": null
+    },
+    "stratum-spec-net": {
+      "IPAMConfig": {
+        "IPv4Address": "172.29.77.9"
+      },
+      "Links": null,
+      "Aliases": [
+        "al"
+      ],
+      "MacAddress": "3a:b7:a9:f0:03:be",
+      "DriverOpts": {},
+      "GwPriority": 0,
+      "NetworkID": "96888b756ae733772751bea6d7e3151da52bf3d57c9a4847560e91a3e814ee04",
+      "EndpointID": "0828365bbcbc545ad6453918cfdf1c6186149a2302235c30f26c9708349dac8d",
+      "Gateway": "172.29.77.1",
+      "IPAddress": "172.29.77.9",
+      "IPPrefixLen": 24,
+      "IPv6Gateway": "",
+      "GlobalIPv6Address": "",
+      "GlobalIPv6PrefixLen": 0,
+      "DNSNames": [
+        "stratum-spec-src",
+        "al",
+        "0a0cb643a3df",
+        "web"
+      ]
+    }
+  }
+}

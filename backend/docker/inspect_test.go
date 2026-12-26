@@ -4,13 +4,14 @@ import (
 	"archive/tar"
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
 
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/api/types/mount"
-	"github.com/docker/docker/errdefs"
+	cerrdefs "github.com/containerd/errdefs"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/mount"
 )
 
 // ---------------------------------------------------------------------------
@@ -118,7 +119,7 @@ func TestFirstFileFromTar_DirectoryEntry_Skipped(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestMapCopyErr_NotFound_ReturnsErrFileNotFoundInContainer(t *testing.T) {
-	notFound := errdefs.NotFound(errors.New("no such file"))
+	notFound := fmt.Errorf("no such file: %w", cerrdefs.ErrNotFound)
 	got := mapCopyErr(notFound)
 	if !errors.Is(got, ErrFileNotFoundInContainer) {
 		t.Errorf("expected ErrFileNotFoundInContainer, got %v", got)
@@ -202,15 +203,13 @@ func TestMapMounts_VolumeMount(t *testing.T) {
 
 func TestMapInspect_StripLeadingSlash(t *testing.T) {
 	r := container.InspectResponse{
-		ContainerJSONBase: &container.ContainerJSONBase{
-			ID:   "abc123",
-			Name: "/mycontainer",
-			State: &container.State{
-				Status: "running",
-			},
-			HostConfig: &container.HostConfig{},
+		ID:   "abc123",
+		Name: "/mycontainer",
+		State: &container.State{
+			Status: "running",
 		},
-		Config: &container.Config{},
+		HostConfig: &container.HostConfig{},
+		Config:     &container.Config{},
 	}
 	info := mapInspect(r)
 	if info.Name != "mycontainer" {
@@ -220,15 +219,13 @@ func TestMapInspect_StripLeadingSlash(t *testing.T) {
 
 func TestMapInspect_StateAndImage(t *testing.T) {
 	r := container.InspectResponse{
-		ContainerJSONBase: &container.ContainerJSONBase{
-			ID:    "def456",
-			Name:  "/webserver",
-			Image: "sha256:deadbeef",
-			State: &container.State{
-				Status: "exited",
-			},
-			HostConfig: &container.HostConfig{},
+		ID:    "def456",
+		Name:  "/webserver",
+		Image: "sha256:deadbeef",
+		State: &container.State{
+			Status: "exited",
 		},
+		HostConfig: &container.HostConfig{},
 		Config: &container.Config{
 			Image: "nginx:latest",
 			User:  "1000:1000",
@@ -251,17 +248,15 @@ func TestMapInspect_StateAndImage(t *testing.T) {
 
 func TestMapInspect_PrivilegedAndCaps(t *testing.T) {
 	r := container.InspectResponse{
-		ContainerJSONBase: &container.ContainerJSONBase{
-			ID:   "priv1",
-			Name: "/privileged-ctr",
-			State: &container.State{
-				Status: "running",
-			},
-			HostConfig: &container.HostConfig{
-				Privileged: true,
-				CapAdd:     []string{"CAP_SYS_ADMIN", "CAP_NET_ADMIN"},
-				CapDrop:    []string{"CAP_MKNOD"},
-			},
+		ID:   "priv1",
+		Name: "/privileged-ctr",
+		State: &container.State{
+			Status: "running",
+		},
+		HostConfig: &container.HostConfig{
+			Privileged: true,
+			CapAdd:     []string{"CAP_SYS_ADMIN", "CAP_NET_ADMIN"},
+			CapDrop:    []string{"CAP_MKNOD"},
 		},
 		Config: &container.Config{},
 	}
@@ -279,16 +274,14 @@ func TestMapInspect_PrivilegedAndCaps(t *testing.T) {
 
 func TestMapInspect_PidAndNetworkMode(t *testing.T) {
 	r := container.InspectResponse{
-		ContainerJSONBase: &container.ContainerJSONBase{
-			ID:   "net1",
-			Name: "/net-ctr",
-			State: &container.State{
-				Status: "running",
-			},
-			HostConfig: &container.HostConfig{
-				PidMode:     container.PidMode("host"),
-				NetworkMode: container.NetworkMode("host"),
-			},
+		ID:   "net1",
+		Name: "/net-ctr",
+		State: &container.State{
+			Status: "running",
+		},
+		HostConfig: &container.HostConfig{
+			PidMode:     container.PidMode("host"),
+			NetworkMode: container.NetworkMode("host"),
 		},
 		Config: &container.Config{},
 	}
@@ -303,13 +296,11 @@ func TestMapInspect_PidAndNetworkMode(t *testing.T) {
 
 func TestMapInspect_RepoDigestsAlwaysEmpty(t *testing.T) {
 	r := container.InspectResponse{
-		ContainerJSONBase: &container.ContainerJSONBase{
-			ID:         "rd1",
-			Name:       "/c",
-			State:      &container.State{Status: "running"},
-			HostConfig: &container.HostConfig{},
-		},
-		Config: &container.Config{},
+		ID:         "rd1",
+		Name:       "/c",
+		State:      &container.State{Status: "running"},
+		HostConfig: &container.HostConfig{},
+		Config:     &container.Config{},
 	}
 	info := mapInspect(r)
 	if info.RepoDigests == nil {
@@ -322,13 +313,11 @@ func TestMapInspect_RepoDigestsAlwaysEmpty(t *testing.T) {
 
 func TestMapInspect_NilHostConfig_DoesNotPanic(t *testing.T) {
 	r := container.InspectResponse{
-		ContainerJSONBase: &container.ContainerJSONBase{
-			ID:         "nilhc",
-			Name:       "/c",
-			State:      &container.State{Status: "running"},
-			HostConfig: nil,
-		},
-		Config: &container.Config{},
+		ID:         "nilhc",
+		Name:       "/c",
+		State:      &container.State{Status: "running"},
+		HostConfig: nil,
+		Config:     &container.Config{},
 	}
 	// Should not panic; CapAdd/CapDrop should be empty slices.
 	info := mapInspect(r)
@@ -342,13 +331,11 @@ func TestMapInspect_NilHostConfig_DoesNotPanic(t *testing.T) {
 
 func TestMapInspect_NilState_DoesNotPanic(t *testing.T) {
 	r := container.InspectResponse{
-		ContainerJSONBase: &container.ContainerJSONBase{
-			ID:         "nilstate",
-			Name:       "/c",
-			State:      nil,
-			HostConfig: &container.HostConfig{},
-		},
-		Config: &container.Config{},
+		ID:         "nilstate",
+		Name:       "/c",
+		State:      nil,
+		HostConfig: &container.HostConfig{},
+		Config:     &container.Config{},
 	}
 	info := mapInspect(r)
 	if info.State != "" {

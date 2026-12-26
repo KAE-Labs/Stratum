@@ -4,9 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/docker/docker/api/types"
-	"github.com/docker/docker/api/types/filters"
-	"github.com/docker/docker/api/types/volume"
+	"github.com/moby/moby/client"
 )
 
 // VolumeInfo is one Docker volume with usage data. SizeBytes and RefCount are
@@ -38,18 +36,15 @@ const dfTimeout = 20 * time.Second
 // df computation is slow or the daemon doesn't support the type filter.
 func (c *Client) ListVolumes(ctx context.Context) ([]VolumeInfo, error) {
 	// Step 1: get the full volume list — always fast.
-	resp, err := c.cli.VolumeList(ctx, volume.ListOptions{Filters: filters.Args{}})
+	resp, err := c.cli.VolumeList(ctx, client.VolumeListOptions{})
 	if err != nil {
 		return nil, err
 	}
 
 	// Index volumes by name for O(1) usage-data merge below.
-	out := make([]VolumeInfo, 0, len(resp.Volumes))
-	idx := make(map[string]int, len(resp.Volumes))
-	for _, v := range resp.Volumes {
-		if v == nil {
-			continue
-		}
+	out := make([]VolumeInfo, 0, len(resp.Items))
+	idx := make(map[string]int, len(resp.Items))
+	for _, v := range resp.Items {
 		idx[v.Name] = len(out)
 		out = append(out, VolumeInfo{
 			Name:       v.Name,
@@ -67,10 +62,10 @@ func (c *Client) ListVolumes(ctx context.Context) ([]VolumeInfo, error) {
 	// prevent the list from being returned at all.
 	dfCtx, cancel := context.WithTimeout(ctx, dfTimeout)
 	defer cancel()
-	du, err := c.cli.DiskUsage(dfCtx, types.DiskUsageOptions{Types: []types.DiskUsageObject{types.VolumeObject}})
+	du, err := c.cli.DiskUsage(dfCtx, client.DiskUsageOptions{Volumes: true, Verbose: true})
 	if err == nil {
-		for _, v := range du.Volumes {
-			if v == nil || v.UsageData == nil {
+		for _, v := range du.Volumes.Items {
+			if v.UsageData == nil {
 				continue
 			}
 			if i, ok := idx[v.Name]; ok {
@@ -88,5 +83,6 @@ func (c *Client) ListVolumes(ctx context.Context) ([]VolumeInfo, error) {
 // RemoveVolume removes a volume by name. force removes even if (per the daemon)
 // it appears in use; callers should only force after confirming it is unused.
 func (c *Client) RemoveVolume(ctx context.Context, name string, force bool) error {
-	return c.cli.VolumeRemove(ctx, name, force)
+	_, err := c.cli.VolumeRemove(ctx, name, client.VolumeRemoveOptions{Force: force})
+	return err
 }

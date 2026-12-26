@@ -4,12 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"time"
 
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/api/types/image"
-	"github.com/docker/docker/api/types/network"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
+	"github.com/moby/moby/client"
 )
 
 // RecreateSpec is the full, faithful create-time configuration of a container,
@@ -35,10 +34,11 @@ type RecreateSpec struct {
 // verbatim and could, on an upgraded host, cause ContainerCreate to reject the
 // spec (which ApplySpec surfaces as an error with the original left intact).
 func (c *Client) CaptureSpec(ctx context.Context, id string) (*RecreateSpec, error) {
-	r, err := c.cli.ContainerInspect(ctx, id)
+	res, err := c.cli.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
 	if err != nil {
 		return nil, err
 	}
+	r := res.Container
 	if r.Config == nil || r.HostConfig == nil {
 		return nil, errors.New("docker: inspect missing config/host_config")
 	}
@@ -60,30 +60,26 @@ func trimSlash(s string) string {
 	return s
 }
 
-// PullImage pulls an image reference and drains the progress stream (so the
-// pull is complete before we return). Anonymous pull; private registries
+// PullImage pulls an image reference and waits for it to finish, returning any
+// error the daemon reports partway through. Anonymous pull; private registries
 // requiring auth will error.
 func (c *Client) PullImage(ctx context.Context, ref string) error {
-	rc, err := c.cli.ImagePull(ctx, ref, image.PullOptions{})
+	rc, err := c.cli.ImagePull(ctx, ref, client.ImagePullOptions{})
 	if err != nil {
 		return err
 	}
 	defer rc.Close()
-	// Draining to EOF is what makes the pull synchronous.
-	if _, err := io.Copy(io.Discard, rc); err != nil {
-		return err
-	}
-	return nil
+	return rc.Wait(ctx)
 }
 
 // CurrentImageDigest returns the repo digest of the image a container is
 // currently running, used to pin a rollback snapshot to an exact image.
 func (c *Client) CurrentImageDigest(ctx context.Context, containerID string) (string, error) {
-	insp, err := c.cli.ContainerInspect(ctx, containerID)
+	insp, err := c.cli.ContainerInspect(ctx, containerID, client.ContainerInspectOptions{})
 	if err != nil {
 		return "", err
 	}
-	return c.LocalRepoDigest(ctx, insp.Image)
+	return c.LocalRepoDigest(ctx, insp.Container.Image)
 }
 
 // ApplySpec recreates the container named spec.Name from the given spec, in a
@@ -111,12 +107,13 @@ func (c *Client) ApplySpec(ctx context.Context, spec *RecreateSpec) (newID strin
 		backupID      string
 		backupRunning bool
 	)
-	if existing, ierr := c.cli.ContainerInspect(ctx, spec.Name); ierr == nil {
+	if res, ierr := c.cli.ContainerInspect(ctx, spec.Name, client.ContainerInspectOptions{}); ierr == nil {
+		existing := res.Container
 		backupID = existing.ID
 		backupRunning = existing.State != nil && existing.State.Running
 		// Stop (best-effort; ignore already-stopped) then rename out of the way.
-		_ = c.cli.ContainerStop(ctx, backupID, container.StopOptions{})
-		if rerr := c.cli.ContainerRename(ctx, backupID, backupName); rerr != nil {
+		_, _ = c.cli.ContainerStop(ctx, backupID, client.ContainerStopOptions{})
+		if _, rerr := c.cli.ContainerRename(ctx, backupID, client.ContainerRenameOptions{NewName: backupName}); rerr != nil {
 			return "", fmt.Errorf("docker: rename existing container: %w", rerr)
 		}
 	}
@@ -126,13 +123,13 @@ func (c *Client) ApplySpec(ctx context.Context, spec *RecreateSpec) (newID strin
 	// recovery — surface that in the error so the audit log/operator sees it.
 	restore := func(cause error) (string, error) {
 		if newID != "" {
-			_ = c.cli.ContainerRemove(ctx, newID, container.RemoveOptions{Force: true})
+			_, _ = c.cli.ContainerRemove(ctx, newID, client.ContainerRemoveOptions{Force: true})
 		}
 		if backupID != "" {
-			if rerr := c.cli.ContainerRename(ctx, backupID, spec.Name); rerr != nil {
+			if _, rerr := c.cli.ContainerRename(ctx, backupID, client.ContainerRenameOptions{NewName: spec.Name}); rerr != nil {
 				return "", fmt.Errorf("%w; AND restore failed — original container is stranded as %q: %v", cause, backupName, rerr)
 			} else if backupRunning {
-				_ = c.cli.ContainerStart(ctx, backupID, container.StartOptions{})
+				_, _ = c.cli.ContainerStart(ctx, backupID, client.ContainerStartOptions{})
 			}
 		}
 		return "", cause
@@ -145,19 +142,24 @@ func (c *Client) ApplySpec(ctx context.Context, spec *RecreateSpec) (newID strin
 
 	// nil platform: the daemon infers it from the image (correct for a
 	// same-host recreate).
-	created, cerr := c.cli.ContainerCreate(ctx, spec.Config, spec.HostConfig, netCfg, nil, spec.Name)
+	created, cerr := c.cli.ContainerCreate(ctx, client.ContainerCreateOptions{
+		Config:           spec.Config,
+		HostConfig:       spec.HostConfig,
+		NetworkingConfig: netCfg,
+		Name:             spec.Name,
+	})
 	if cerr != nil {
 		return restore(fmt.Errorf("docker: create container: %w", cerr))
 	}
 	newID = created.ID
 
-	if serr := c.cli.ContainerStart(ctx, newID, container.StartOptions{}); serr != nil {
+	if _, serr := c.cli.ContainerStart(ctx, newID, client.ContainerStartOptions{}); serr != nil {
 		return restore(fmt.Errorf("docker: start recreated container: %w", serr))
 	}
 
 	// New container is up — discard the backup.
 	if backupID != "" {
-		_ = c.cli.ContainerRemove(ctx, backupID, container.RemoveOptions{Force: true})
+		_, _ = c.cli.ContainerRemove(ctx, backupID, client.ContainerRemoveOptions{Force: true})
 	}
 	return newID, nil
 }

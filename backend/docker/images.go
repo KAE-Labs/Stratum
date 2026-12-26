@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"strings"
+
+	"github.com/moby/moby/client"
 )
 
 // NormalizeImageRef ensures an image reference has a tag so the Docker daemon
@@ -92,7 +94,7 @@ func digestFromRepoDigests(repoDigests []string) string {
 // "nginx" resolve correctly.
 func (c *Client) RemoteDigest(ctx context.Context, ref string) (string, error) {
 	normalized := NormalizeImageRef(ref)
-	di, err := c.cli.DistributionInspect(ctx, normalized, "")
+	di, err := c.cli.DistributionInspect(ctx, normalized, client.DistributionInspectOptions{})
 	if err != nil {
 		return "", err
 	}

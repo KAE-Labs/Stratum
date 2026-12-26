@@ -4,7 +4,8 @@ import (
 	"context"
 	"sort"
 
-	"github.com/docker/docker/api/types/network"
+	"github.com/moby/moby/api/types/network"
+	"github.com/moby/moby/client"
 )
 
 // NetworkEndpoint is one container's attachment to a network.
@@ -30,21 +31,19 @@ type NetworkInfo struct {
 // (the list endpoint does not populate Containers). Subnet/gateway come from the
 // first IPAM config entry.
 func (c *Client) ListNetworks(ctx context.Context) ([]NetworkInfo, error) {
-	summaries, err := c.cli.NetworkList(ctx, network.ListOptions{})
+	list, err := c.cli.NetworkList(ctx, client.NetworkListOptions{})
 	if err != nil {
 		return nil, err
 	}
-	out := make([]NetworkInfo, 0, len(summaries))
-	for _, s := range summaries {
-		ins, err := c.cli.NetworkInspect(ctx, s.ID, network.InspectOptions{})
+	out := make([]NetworkInfo, 0, len(list.Items))
+	for _, s := range list.Items {
+		ins, err := c.cli.NetworkInspect(ctx, s.ID, client.NetworkInspectOptions{})
 		if err != nil {
 			// Network removed mid-list: fall back to the summary (no members).
-			// network.Summary is a type alias of network.Inspect in this SDK, so
-			// this is a valid value (just without the Containers map populated).
-			out = append(out, mapNetwork(s))
+			out = append(out, mapNetwork(network.Inspect{Network: s.Network}))
 			continue
 		}
-		out = append(out, mapNetwork(ins))
+		out = append(out, mapNetwork(ins.Network))
 	}
 	return out, nil
 }
@@ -52,15 +51,15 @@ func (c *Client) ListNetworks(ctx context.Context) ([]NetworkInfo, error) {
 func mapNetwork(n network.Inspect) NetworkInfo {
 	subnet, gateway := "", ""
 	if len(n.IPAM.Config) > 0 {
-		subnet = n.IPAM.Config[0].Subnet
-		gateway = n.IPAM.Config[0].Gateway
+		subnet = prefixString(n.IPAM.Config[0].Subnet)
+		gateway = addrString(n.IPAM.Config[0].Gateway)
 	}
 	endpoints := make([]NetworkEndpoint, 0, len(n.Containers))
 	for cid, ep := range n.Containers {
 		endpoints = append(endpoints, NetworkEndpoint{
 			ContainerID: cid,
 			Name:        ep.Name,
-			IPv4Address: ep.IPv4Address,
+			IPv4Address: prefixString(ep.IPv4Address),
 		})
 	}
 	// Map iteration is unordered; sort for stable responses (avoids spurious

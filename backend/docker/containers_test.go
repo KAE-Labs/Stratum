@@ -3,7 +3,7 @@ package docker
 import (
 	"testing"
 
-	"github.com/docker/docker/api/types/container"
+	"github.com/moby/moby/api/types/container"
 )
 
 // ---------------------------------------------------------------------------
@@ -94,7 +94,7 @@ func TestMapSummary_ImageIDPassthrough(t *testing.T) {
 
 func TestMapSummary_StatePassthrough(t *testing.T) {
 	for _, state := range []string{"running", "exited", "paused", "restarting", "dead", "created"} {
-		s := container.Summary{Names: []string{"/c"}, State: state}
+		s := container.Summary{Names: []string{"/c"}, State: container.ContainerState(state)}
 		info := mapSummary(s)
 		if info.State != state {
 			t.Errorf("expected State %q, got %q", state, info.State)
