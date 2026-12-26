@@ -80,7 +80,7 @@ The UI is on <http://localhost:8080>. The images are multi-arch (amd64 + arm64) 
 - `ghcr.io/kae-labs/stratum-backend`
 - `ghcr.io/kae-labs/stratum-frontend`
 
-Pin a release in production (recommended): `STRATUM_TAG=v0.1.0 docker compose up -d`.
+Pin a release in production (recommended): `STRATUM_TAG=0.5.3 docker compose up -d`. Image tags have no leading `v`: release v0.5.3 is tag `0.5.3`.
 
 Then register a Linux host from the UI — Stratum probes Proxmox API → Docker daemon → SSH-only and surfaces the detected capabilities to confirm or override. For richer features (real-time file watch), drop the agent on the host with the one-liner the UI generates per node.
 
