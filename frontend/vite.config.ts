@@ -50,6 +50,16 @@ export default defineConfig({
       injectManifest: {
         // Precache the compiled app shell and static assets only.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        // workbox only warns when the patterns match nothing, which would ship an
+        // app without offline support. Fail the build instead.
+        manifestTransforms: [
+          (manifest) => {
+            if (!manifest.some((e) => e.url === 'index.html')) {
+              throw new Error('PWA precache is missing the app shell (index.html)')
+            }
+            return { manifest, warnings: [] }
+          },
+        ],
       },
     }),
   ],
