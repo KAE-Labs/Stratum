@@ -4,7 +4,8 @@ import { useAuthStore } from '../store/auth'
 import { apiPost } from '../lib/api'
 import { ApiError } from '../lib/api'
 import type { LoginResponse } from '../types/api'
-import { Server, KeyRound } from 'lucide-react'
+import { KeyRound } from 'lucide-react'
+import { KaeLabsCredit, StratumMark } from '../components/brand/Brand'
 
 type LoginStep = 'credentials' | 'totp'
 
@@ -86,8 +87,15 @@ export default function Login() {
       >
         {/* Logo */}
         <div className="flex items-center gap-3 mb-8">
-          <Server size={20} style={{ color: 'var(--accent)' }} />
-          <span className="text-lg font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+          <StratumMark size={28} />
+          <span
+            className="text-lg font-semibold"
+            style={{
+              fontFamily: "'Space Grotesk', 'IBM Plex Sans', sans-serif",
+              letterSpacing: '-0.02em',
+              color: 'var(--text-primary)',
+            }}
+          >
             Stratum
           </span>
         </div>
@@ -231,6 +239,10 @@ export default function Login() {
             </form>
           </>
         )}
+
+        <div className="mt-6 text-center">
+          <KaeLabsCredit />
+        </div>
       </div>
     </div>
   )

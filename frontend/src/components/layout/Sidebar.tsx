@@ -1,3 +1,4 @@
+import { KaeLabsCredit } from '../brand/Brand'
 import {
   LayoutDashboard,
   HardDrive,
@@ -453,6 +454,9 @@ export function Sidebar() {
         {pinnedBottom.map(renderPinnedLeaf)}
       </ul>
       <BookmarksSection />
+      <div className="mt-auto px-3 pt-4">
+        <KaeLabsCredit />
+      </div>
     </nav>
   )
 }
