@@ -15,7 +15,7 @@ COPY proto/ /proto/
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/ ./
-RUN go build -trimpath -ldflags="-s -w" -o /out/stratum .
+RUN go build -trimpath -ldflags="-s -w" -o /out/stratum . && mkdir /out/data
 
 # Build the per-host agent for both linux arches so the backend can serve either
 # to the install script (the target node's arch is detected at install time).
@@ -49,7 +49,10 @@ COPY assets/skills /app/skills
 # Writable Trivy cache/DB on the mounted data volume (uid 65532 owns /data); used
 # only when Trivy is available (bundled via app-trivy, or via TRIVY_PATH).
 ENV TRIVY_CACHE_DIR=/data/trivy-cache
-# /data holds the SQLite DB + agent CA + trivy cache; mount a volume here.
+# /data holds the SQLite DB + agent CA + trivy cache; mount a volume here. It must
+# exist in the image owned by the runtime user: Docker copies that ownership onto
+# a new named volume, which would otherwise be root-owned and unwritable.
+COPY --from=build --chown=65532:65532 /out/data /data
 VOLUME ["/data"]
 EXPOSE 8080
 ENTRYPOINT ["/stratum"]

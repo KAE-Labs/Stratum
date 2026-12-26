@@ -20,6 +20,11 @@ services:
       # Optional: point at a host trivy binary for CVE scanning (the published
       # backend image is slim and ships without Trivy).
       TRIVY_PATH: ${TRIVY_PATH:-}
+      # The bundled nginx passes each client's address in X-Real-IP, so rate
+      # limits apply per client instead of to everyone at once. Private ranges are
+      # safe here because the backend port is not published; narrow this if you
+      # publish it.
+      STRATUM_TRUSTED_PROXIES: ${STRATUM_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
     volumes:
       - stratum-data:/data
     restart: unless-stopped
