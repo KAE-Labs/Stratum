@@ -226,7 +226,13 @@ func (s *Service) List(ctx context.Context, nodeID string) ([]db.RemediationProp
 func buildScript(commands []string) string {
 	parts := make([]string, 0, len(commands)+1)
 	parts = append(parts, "set -e")
-	parts = append(parts, commands...)
+	for _, c := range commands {
+		// Comments are rated low without being inspected, so they must never
+		// reach the shell (see classifyOne).
+		if !isInert(c) {
+			parts = append(parts, c)
+		}
+	}
 	return strings.Join(parts, "\n")
 }
 

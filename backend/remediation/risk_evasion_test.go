@@ -95,3 +95,27 @@ func TestStoredRiskIsReevaluated(t *testing.T) {
 		}
 	}
 }
+
+// Commands run as one script: one left open must not absorb or expose the next.
+func TestClassifyRisk_CommandsMustStandAlone(t *testing.T) {
+	for _, cmds := range [][]string{
+		{"echo 'x", "# '; rm -rf /srv"},
+		{`echo "x`, `# "; rm -rf /srv`},
+		{`foo\`, "#; rm -rf /srv"},
+		{`echo 'a' "b'`},
+	} {
+		if got := ClassifyRisk(cmds); got != RiskDestructive {
+			t.Errorf("ClassifyRisk(%q) = %q, want destructive", cmds, got)
+		}
+	}
+	if got := ClassifyRisk([]string{"# don't worry; just looking", "df -h"}); got != RiskLow {
+		t.Errorf("comment with an apostrophe = %q, want low", got)
+	}
+}
+
+func TestBuildScript_DropsComments(t *testing.T) {
+	got := buildScript([]string{"# a", "echo 'x", "  # '; rm -rf /srv", "", "# note\nid"})
+	if want := "set -e\necho 'x\n# note\nid"; got != want {
+		t.Errorf("buildScript = %q, want %q", got, want)
+	}
+}

@@ -173,17 +173,48 @@ func ClassifyRisk(commands []string) string {
 	return worst
 }
 
+// isInert reports whether a command does nothing: it is empty or a single-line
+// comment. A comment that spans lines is not inert, because everything after the
+// line break is executed.
+func isInert(cmd string) bool {
+	cmd = strings.TrimSpace(cmd)
+	return cmd == "" || (strings.HasPrefix(cmd, "#") && !strings.ContainsAny(cmd, "\r\n"))
+}
+
+// selfContained reports whether every quote is closed and the command does not
+// end in a line continuation.
+func selfContained(cmd string) bool {
+	var quote rune
+	escaped := false
+	for _, r := range cmd {
+		switch {
+		case escaped:
+			escaped = false
+		case r == '\\' && quote != '\'':
+			escaped = true
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			}
+		case r == '\'' || r == '"':
+			quote = r
+		}
+	}
+	return quote == 0 && !escaped
+}
+
 func classifyOne(cmd string) string {
 	// Fail-safe: a command we cannot statically analyze (it chains or
 	// substitutes other commands) is treated as destructive. This is the
 	// primary defense against denylist evasion like `echo ok; rm -rf /`.
 	//
-	// A single-line comment is inert, whatever punctuation it contains. One that
-	// spans lines is not: everything after the line break is executed.
-	if cmd == "" || (strings.HasPrefix(cmd, "#") && !strings.ContainsAny(cmd, "\r\n")) {
+	// Comments are inert because buildScript never sends them to the shell.
+	if isInert(cmd) {
 		return RiskLow
 	}
-	if shellMetacharacters.MatchString(cmd) {
+	// Commands run as one script, so one that leaves a quote or line open would
+	// change how the next is read. Each must stand on its own.
+	if shellMetacharacters.MatchString(cmd) || !selfContained(cmd) {
 		return RiskDestructive
 	}
 	norm := normalize(cmd)
