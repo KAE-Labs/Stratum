@@ -24,7 +24,7 @@ jobs:
       - name: staticcheck
         working-directory: backend
         run: |
-          go install honnef.co/go/tools/cmd/staticcheck@latest
+          go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
           staticcheck ./...
       - name: test (race)
         working-directory: backend
@@ -68,8 +68,11 @@ jobs:
       - name: generate is up to date
         working-directory: proto
         run: |
-          go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
-          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
+          # Pinned: each release stamps its version into the generated files, so
+          # @latest fails this check whenever upstream publishes. To upgrade, bump
+          # these and commit the regenerated code together.
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
           buf generate
           git diff --exit-code
       - name: build
