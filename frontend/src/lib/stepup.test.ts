@@ -49,6 +49,29 @@ describe('fetchWithStepUp', () => {
 })
 
 describe('runChunkedUpload', () => {
+  it('sends the token from the first chunk with later chunks', async () => {
+    const size = 5 * 1024 * 1024 // two chunks
+    const chunkTokens: (string | null)[] = []
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.includes('/upload/status')) return json(200, { received: 0 })
+      if (url.includes('/upload/chunk')) {
+        chunkTokens.push(new Headers(init?.headers).get('X-Upload-Token'))
+        const res = json(200, { received: Math.min(size, chunkTokens.length * 4 * 1024 * 1024) })
+        if (chunkTokens.length === 1) res.headers.set('X-Upload-Token', 'tok')
+        return res
+      }
+      return json(200, { path: '/srv/x', bytes: size })
+    })
+    await runChunkedUpload({
+      nodeId: 'n',
+      targetPath: '/srv/x',
+      file: new File([new Uint8Array(size)], 'x'),
+      signal: new AbortController().signal,
+      onProgress: vi.fn(),
+    })
+    expect(chunkTokens).toEqual([null, 'tok'])
+  })
+
   it('sends no file data when step-up is refused', async () => {
     useStepUpStore.setState({ prompt: vi.fn().mockRejectedValue(new Error('cancelled')) })
     fetchMock.mockResolvedValue(json(428, { error: '2fa_required' }))

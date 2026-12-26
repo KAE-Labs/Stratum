@@ -4,10 +4,12 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/KAE-Labs/stratum/backend/activity"
+	"github.com/KAE-Labs/stratum/backend/auth"
 	"github.com/KAE-Labs/stratum/backend/db"
 	"github.com/KAE-Labs/stratum/backend/fs"
 )
@@ -35,24 +37,30 @@ func (h *Handlers) FSUploadStatus(w http.ResponseWriter, r *http.Request) {
 // FSUploadFinish. On an offset mismatch it returns 409 with the true received
 // count so the client can re-sync.
 //
-// The first chunk (offset 0, the only one that can create the temp file) needs a
-// step-up; later chunks do not, so an upload longer than the step-up window can
-// complete. FSUploadFinish, which puts the file in place, checks again.
+// The first chunk needs a step-up, which returns an upload token bound to this
+// user, node and path. Later chunks may present that token instead, so an upload
+// longer than the step-up window can complete; without it they need a step-up
+// too. FSUploadFinish, which puts the file in place, checks again.
 func (h *Handlers) FSUploadChunk(w http.ResponseWriter, r *http.Request) {
-	if !h.requireAdmin(w, r) {
+	user, ok := h.requireRole(w, r, auth.RoleAdmin)
+	if !ok {
 		return
 	}
 	q := r.URL.Query()
+	nodeID, path := chi.URLParam(r, "id"), q.Get("path")
 	offset, err := strconv.ParseInt(q.Get("offset"), 10, 64)
 	if err != nil || offset < 0 {
 		writeError(w, http.StatusBadRequest, "invalid_offset")
 		return
 	}
-	if offset == 0 && !h.requireStepUp(w, r) {
-		return
+	if offset == 0 || !validUploadToken(r.Header.Get(uploadTokenHeader), user.ID, nodeID, path, time.Now()) {
+		if !h.requireStepUp(w, r) {
+			return
+		}
+		w.Header().Set(uploadTokenHeader, newUploadToken(user.ID, nodeID, path, time.Now()))
 	}
 	body := http.MaxBytesReader(w, r.Body, uploadChunkMax+1)
-	received, err := h.Files.UploadChunk(r.Context(), chi.URLParam(r, "id"), q.Get("path"), offset, body, uploadChunkMax)
+	received, err := h.Files.UploadChunk(r.Context(), nodeID, path, offset, body, uploadChunkMax)
 	if errors.Is(err, fs.ErrOffsetMismatch) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "offset_mismatch", "received": received})
 		return

@@ -69,6 +69,8 @@ func TestHostChangingRoutesRequireStepUp(t *testing.T) {
 		{http.MethodPut, "/api/nodes/n/fs/file?path=/srv/x"},
 		{http.MethodPost, "/api/nodes/n/fs/upload?path=/srv"},
 		{http.MethodPut, "/api/nodes/n/fs/upload/chunk?path=/srv/x&offset=0"},
+		{http.MethodPut, "/api/nodes/n/fs/upload/chunk?path=/srv/x&offset=5"},
+		{http.MethodPost, "/api/users"},
 		{http.MethodPost, "/api/nodes/n/fs/upload/finish?path=/srv/x"},
 		{http.MethodPost, "/api/nodes/n/fs/mkdir"},
 		{http.MethodPost, "/api/nodes/n/fs/rename"},
@@ -82,10 +84,6 @@ func TestHostChangingRoutesRequireStepUp(t *testing.T) {
 		if s := status(t, c, authReq(t, r.method, srv.URL+r.path, tok, off)); s != http.StatusPreconditionRequired {
 			t.Errorf("%s %s without step-up = %d, want 428", r.method, r.path, s)
 		}
-	}
-	// Later chunks pass, so a long upload can outlive the step-up window.
-	if s := status(t, c, authReq(t, http.MethodPut, srv.URL+"/api/nodes/n/fs/upload/chunk?path=/srv/x&offset=5", tok, off)); s == http.StatusPreconditionRequired {
-		t.Error("chunk at offset 5 = 428, want no step-up")
 	}
 	// Other flags do not need it.
 	if s := status(t, c, authReq(t, http.MethodPut, srv.URL+"/api/features/feature.chat_integration", tok, off)); s != http.StatusOK {

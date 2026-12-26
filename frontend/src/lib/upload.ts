@@ -65,7 +65,15 @@ async function getUploadStatus(
   return body.received ?? 0
 }
 
+const UPLOAD_TOKEN_HEADER = 'X-Upload-Token'
+
+/** Issued by the server after step-up; lets later chunks outlive that window. */
+interface UploadSession {
+  token: string | null
+}
+
 async function sendChunk(
+  session: UploadSession,
   nodeId: string,
   targetPath: string,
   chunk: Blob,
@@ -76,15 +84,17 @@ async function sendChunk(
     `/api/nodes/${nodeId}/fs/upload/chunk` +
     `?path=${encodeURIComponent(targetPath)}&offset=${offset}`
 
-  const res = await fetch(url, {
+  const res = await fetchWithStepUp(url, () => ({
     method: 'PUT',
     headers: {
       ...authHeaders(),
+      ...(session.token ? { [UPLOAD_TOKEN_HEADER]: session.token } : {}),
       'Content-Type': 'application/octet-stream',
     },
     body: chunk,
     signal,
-  })
+  }))
+  session.token = res.headers.get(UPLOAD_TOKEN_HEADER) ?? session.token
 
   if (res.status === 409) {
     const body = (await res.json()) as { error: string; received: number }
@@ -160,6 +170,7 @@ async function uploadChunks(
   onProgress: (received: number, total: number) => void,
   signal: AbortSignal,
 ): Promise<void> {
+  const session: UploadSession = { token: null }
   let offset = initialOffset
 
   while (offset < file.size) {
@@ -171,7 +182,7 @@ async function uploadChunks(
 
     while (attempt < MAX_CHUNK_RETRIES) {
       try {
-        received = await sendChunk(nodeId, targetPath, chunk, offset, signal)
+        received = await sendChunk(session, nodeId, targetPath, chunk, offset, signal)
         break
       } catch (err) {
         if (signal.aborted) throw new UploadAbortedError()

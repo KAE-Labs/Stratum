@@ -171,7 +171,7 @@ PGP is not currently required; plain-text email is fine.
 | AI egress | Dial-time SSRF guard blocks private/link-local/metadata addresses; loopback (local Ollama) allowed, LAN hosts via `STRATUM_EGRESS_ALLOW_HOSTS` |
 | Metrics endpoint | `/metrics` requires `STRATUM_METRICS_TOKEN` bearer, or loopback-only when unset |
 | Brute-force defense | Per-IP rate limit on login and AI-ask; per-user limit on 2FA codes. Behind a proxy, set `STRATUM_TRUSTED_PROXIES` so limits apply per client |
-| Step-up scope | TOTP step-up for terminal, scripts, host file writes, crontab edits, stack and template deploys, deletes, secret reveal, user changes, and turning step-up itself off |
+| Step-up scope | TOTP step-up for terminal, scripts, host file writes, crontab edits, stack and template deploys, deletes, secret reveal, creating or changing users, and turning step-up itself off |
 | Sessions | Changing or resetting a password revokes every existing refresh session |
 | Browser hardening | CSP, frame denial, and nosniff headers from the bundled nginx |
 | Remediation gating | Positive allowlist + TOTP step-up (fail-closed) |

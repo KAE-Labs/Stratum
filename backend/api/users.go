@@ -60,7 +60,9 @@ type createUserRequest struct {
 // Email-invite flows are a follow-on; for now the admin sets an initial
 // password out-of-band. Audited.
 func (h *Handlers) CreateUser(w http.ResponseWriter, r *http.Request) {
-	if !h.requireAdmin(w, r) {
+	// Step-up: a new admin could enroll its own second factor and so pass every
+	// other step-up check.
+	if !h.requireAdminStepUp(w, r) {
 		return
 	}
 	var req createUserRequest

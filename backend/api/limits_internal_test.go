@@ -71,3 +71,24 @@ func TestTwoFACodeEntryIsLimited(t *testing.T) {
 type readCloser struct{ *strings.Reader }
 
 func (readCloser) Close() error { return nil }
+
+func TestUploadToken(t *testing.T) {
+	now := time.Now()
+	tok := newUploadToken("u", "n", "/srv/x", now)
+	if !validUploadToken(tok, "u", "n", "/srv/x", now) {
+		t.Fatal("fresh token rejected")
+	}
+	_, mac, _ := strings.Cut(tok, ".")
+	for name, ok := range map[string]bool{
+		"other user":      validUploadToken(tok, "u2", "n", "/srv/x", now),
+		"other node":      validUploadToken(tok, "u", "n2", "/srv/x", now),
+		"other path":      validUploadToken(tok, "u", "n", "/srv/y", now),
+		"expired":         validUploadToken(tok, "u", "n", "/srv/x", now.Add(uploadTokenTTL)),
+		"extended expiry": validUploadToken("99999999999."+mac, "u", "n", "/srv/x", now),
+		"empty":           validUploadToken("", "u", "n", "/srv/x", now),
+	} {
+		if ok {
+			t.Errorf("%s: token accepted", name)
+		}
+	}
+}
