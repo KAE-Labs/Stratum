@@ -108,7 +108,7 @@ func (ix *Index) Reverse(ctx context.Context, nodeID, hostPath string) ([]Revers
 	if err != nil {
 		return nil, err
 	}
-	var hits []ReverseHit
+	hits := []ReverseHit{} // never nil: the UI reads .length
 	for _, m := range rows {
 		if m.Type != "bind" {
 			continue
@@ -145,7 +145,7 @@ func (ix *Index) Shared(ctx context.Context, nodeID string) ([]SharedEntry, erro
 			}
 		}
 	}
-	var out []SharedEntry
+	out := []SharedEntry{} // never nil: the UI reads .length
 	out = appendShared(out, "bind", bindMembers)
 	out = appendShared(out, "volume", volMembers)
 	return out, nil
