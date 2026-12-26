@@ -14,8 +14,10 @@
 package remediation
 
 import (
+	"path"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // Risk levels, ordered least to most dangerous.
@@ -50,7 +52,7 @@ func ci(pat string) *regexp.Regexp { return regexp.MustCompile(`(?i)` + pat) }
 // approved-looking command to chain into an arbitrary one (`; rm -rf /`,
 // `... | sh`, "$(curl evil)", backtick substitution). We cannot statically
 // reason about what such a command does, so it fails safe to RiskDestructive.
-var shellMetacharacters = regexp.MustCompile("[;&|`\\n]|\\$\\(")
+var shellMetacharacters = regexp.MustCompile("[;&|`\\r\\n]|\\$\\(")
 
 // sensitivePath matches references to system paths where any mutation is
 // high-blast-radius. Combined with a mutating verb this escalates to
@@ -83,14 +85,16 @@ var destructivePatterns = []*regexp.Regexp{
 }
 
 // lowRiskAllowlist is a POSITIVE allowlist. Only a command matching one of these
-// (and NOT touching a sensitive path — see isLowRisk) is classified RiskLow and
-// allowed to skip step-up / run autonomously. This is the deliberate inverse of a
-// denylist: a denylist is bypassable by construction — `./wipe.sh`,
-// `ansible-playbook teardown.yml`, and `python3 -c "shutil.rmtree(...)"` all look
-// benign — so anything NOT positively recognized as safe defaults to RiskHigh and
-// requires step-up. Entries are anchored to the start of the command and limited
-// to read-only inspection or safely-reversible lifecycle ops (the core of
-// auto-heal: bouncing a container/service).
+// (and passing every check in isLowRisk) is classified RiskLow and allowed to
+// skip step-up / run autonomously. This is the deliberate inverse of a denylist:
+// a denylist is bypassable by construction — `./wipe.sh`, `ansible-playbook
+// teardown.yml`, and `python3 -c "shutil.rmtree(...)"` all look benign — so
+// anything NOT positively recognized as safe defaults to RiskHigh and requires
+// step-up.
+//
+// Patterns match the WHOLE command wherever the tool has a mode that writes
+// state or runs another program (env CMD, hostname NAME, date -s, ss -K), so a
+// safe-looking first word is never enough on its own.
 var lowRiskAllowlist = []*regexp.Regexp{
 	// Reversible container lifecycle.
 	ci(`^docker\s+(restart|start|stop|unpause|pause)\s+\S`),
@@ -98,14 +102,61 @@ var lowRiskAllowlist = []*regexp.Regexp{
 	// Read-only docker inspection.
 	ci(`^docker\s+(ps|logs|inspect|stats|top|events|version|info|port|images)\b`),
 	ci(`^docker\s+(image\s+ls|compose\s+(ps|logs|top))\b`),
-	// Reversible single-service restart.
-	ci(`^systemctl\s+restart\s+\S+\s*$`),
-	ci(`^service\s+\S+\s+restart\s*$`),
-	// Read-only status / inspection.
-	ci(`^systemctl\s+(status|is-active|is-enabled|list-units|list-timers|show)\b`),
-	ci(`^journalctl\b`),
-	ci(`^(cat|ls|stat|head|tail|less|file|wc|df|du|free|uptime|date|hostname|whoami|id|uname|pwd|getfacl|lsblk|findmnt|ss|netstat|ps|env|printenv|true)\b`),
+	// Reversible single-service restart. Unit names only — no paths.
+	ci(`^systemctl\s+restart\s+[\w@:.-]+$`),
+	ci(`^service\s+[\w@:.-]+\s+restart$`),
+	// Read-only status / inspection that takes no file operands.
+	ci(`^(uptime|whoami|pwd|true|free|id|uname)(\s+-{0,2}[\w-]+)*$`),
+	ci(`^(env|printenv)$`),
+	ci(`^hostname(\s+-[fsid])?$`),
+	ci(`^date(\s+-u)?(\s+\+[%\w:-]+)?$`),
+	ci(`^ps(\s+(axf?|auxf?|-[eafl]+))?$`),
+	ci(`^ss(\s+-[tulnpaeimsohr46]+)*$`),
+	ci(`^netstat(\s+-[a-z]+)*$`),
 	ci(`^echo\s`),
+}
+
+// unitTarget matches systemd targets. Restarting one (reboot.target,
+// rescue.target) changes the state of the whole host, not a single service.
+var unitTarget = ci(`\.target$`)
+
+// flagCheckedCommands are read-only tools that also have state-changing flags
+// (e.g. journalctl --vacuum-size). They are low-risk only when every flag used
+// is on the safe list; getopt accepts abbreviated long flags, so listing the
+// unsafe ones instead would not hold.
+var flagCheckedCommands = ci(`^(journalctl|systemctl\s+(status|is-active|is-enabled|list-units|list-timers|show))(\s|$)`)
+
+var safeInspectFlag = regexp.MustCompile(`^(-[abeklqrx]+|-n\d*|-[optuSU]|--(no-pager|unit|lines|since|until|priority|output|identifier|boot|dmesg|reverse|all|full|failed|type|state|property|quiet))$`)
+
+// fileReadCommands read or list the paths they are given.
+var fileReadCommands = ci(`^(cat|ls|stat|head|tail|wc|df|du|getfacl|lsblk|findmnt)(\s|$)`)
+
+// safeFileOperand limits what may follow a fileReadCommand: absolute paths,
+// flags without an embedded path, and counts/format strings. A relative path
+// would resolve against the SSH user's home directory, which is often /root.
+var safeFileOperand = regexp.MustCompile(`^(/\S*|-[^/]*|=|\d+[kKmMgG]?|%\S*)$`)
+
+// privatePath matches locations and names likely to hold credentials: home
+// directories, dotfiles, and key/secret files.
+var privatePath = ci(`(^|\s)/home(/|\s|$)|(^|[\s/])\.[^\s/]|/id_(rsa|dsa|ecdsa|ed25519)|\.(pem|key|p12|pfx|env|kdbx)(\s|$)|secret|credential|passw(or)?d|shadow|token`)
+
+// unsafeShellChars are characters the shell expands, redirects on, or uses to
+// hide other characters. A command using any of them is never low-risk.
+const unsafeShellChars = "\\$<>()*?[]~!"
+
+// normalize rewrites a command the way the shell would read it, so quoting and
+// redundant slashes cannot hide a path or verb from the patterns above:
+// `cat '/etc/shadow'`, `cat //etc/shadow` and `echo x >/etc/y` all expose the
+// path as a separate word.
+func normalize(cmd string) string {
+	r := strings.NewReplacer("'", "", `"`, "", `\`, "", ">", " > ", "<", " < ", "=", " = ")
+	words := strings.Fields(r.Replace(cmd))
+	for i, w := range words {
+		if strings.Contains(w, "/") {
+			words[i] = path.Clean(w)
+		}
+	}
+	return strings.Join(words, " ")
 }
 
 // ClassifyRisk returns the highest risk level across all commands.
@@ -123,50 +174,85 @@ func ClassifyRisk(commands []string) string {
 }
 
 func classifyOne(cmd string) string {
-	// Comment-only or empty commands are inert. Checked first so a comment
-	// body containing punctuation can't trip the metacharacter rule below.
-	if cmd == "" || strings.HasPrefix(cmd, "#") {
-		return RiskLow
-	}
 	// Fail-safe: a command we cannot statically analyze (it chains or
 	// substitutes other commands) is treated as destructive. This is the
 	// primary defense against denylist evasion like `echo ok; rm -rf /`.
+	//
+	// A single-line comment is inert, whatever punctuation it contains. One that
+	// spans lines is not: everything after the line break is executed.
+	if cmd == "" || (strings.HasPrefix(cmd, "#") && !strings.ContainsAny(cmd, "\r\n")) {
+		return RiskLow
+	}
 	if shellMetacharacters.MatchString(cmd) {
 		return RiskDestructive
 	}
+	norm := normalize(cmd)
 	for _, p := range destructivePatterns {
-		if p.MatchString(cmd) {
+		if p.MatchString(cmd) || p.MatchString(norm) {
 			return RiskDestructive
 		}
 	}
 	// A mutating verb aimed at a system path is destructive even if the verb
 	// itself is otherwise only high-risk (e.g. `chmod 600 /etc/shadow`).
-	if mutatingVerb.MatchString(cmd) && sensitivePath.MatchString(cmd) {
+	if mutatingVerb.MatchString(norm) && sensitivePath.MatchString(norm) {
 		return RiskDestructive
 	}
 	// Defense-in-depth: only positively-allowlisted, non-sensitive commands are
 	// Low. Everything else — unknown scripts, interpreters, ansible, opaque
 	// binaries — defaults to High and therefore requires step-up. We never infer
 	// safety from the mere ABSENCE of a denylist match.
-	if isLowRisk(cmd) {
+	if isLowRisk(cmd, norm) {
 		return RiskLow
 	}
 	return RiskHigh
 }
 
-// isLowRisk reports whether cmd is on the positive low-risk allowlist and does
-// not reference a sensitive system path. A command touching /etc, /boot, /dev,
-// etc. is never auto-safe even when read-only (e.g. `cat /etc/shadow`).
-func isLowRisk(cmd string) bool {
-	if sensitivePath.MatchString(cmd) {
+// isLowRisk reports whether a command is on the positive low-risk allowlist and
+// does not reference a sensitive system path. A command touching /etc, /boot,
+// /dev, etc. is never auto-safe even when read-only (e.g. `cat /etc/shadow`).
+// raw is the command as submitted; norm is normalize(raw).
+func isLowRisk(raw, norm string) bool {
+	if norm == "" || strings.ContainsAny(raw, unsafeShellChars) || sensitivePath.MatchString(norm) {
+		return false
+	}
+	for _, r := range raw {
+		if r != ' ' && r != '\t' && !unicode.IsGraphic(r) {
+			return false
+		}
+	}
+	args := strings.Fields(norm)[1:]
+	switch {
+	case fileReadCommands.MatchString(norm):
+		if strings.ContainsAny(raw, "{}") || privatePath.MatchString(norm) {
+			return false
+		}
+		return allMatch(args, safeFileOperand)
+	case flagCheckedCommands.MatchString(norm):
+		for _, a := range args {
+			if strings.Contains(a, "/") || (strings.HasPrefix(a, "-") && !safeInspectFlag.MatchString(a)) {
+				return false
+			}
+		}
+		return true
+	}
+	if unitTarget.MatchString(norm) {
 		return false
 	}
 	for _, p := range lowRiskAllowlist {
-		if p.MatchString(cmd) {
+		if p.MatchString(norm) {
 			return true
 		}
 	}
 	return false
+}
+
+func allMatch(words []string, re *regexp.Regexp) bool {
+	for _, w := range words {
+		if !re.MatchString(w) {
+			return false
+		}
+	}
+	return true
 }
 
 func riskRank(r string) int {

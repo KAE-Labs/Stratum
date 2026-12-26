@@ -661,7 +661,7 @@ func fixBindMountPermsHandler(store db.Store, filesSvc *fs.Service) Handler {
 					errs = append(errs, fmt.Sprintf("[dry-run] would run: %s (container %s, path %s)", fix, m.ContainerID, m.Source))
 					continue
 				}
-				// Create a low-risk remediation proposal so the approval flow applies.
+				// Create a remediation proposal so the approval flow applies.
 				if err := store.CreateProposal(ctx, db.RemediationProposal{
 					ID:          uuid.NewString(),
 					Source:      "runbook",
@@ -670,7 +670,7 @@ func fixBindMountPermsHandler(store db.Store, filesSvc *fs.Service) Handler {
 					NodeID:      n.ID,
 					ContainerID: m.ContainerID,
 					Commands:    []string{fix},
-					RiskLevel:   remediation.RiskLow,
+					RiskLevel:   remediation.ClassifyRisk([]string{fix}),
 					Status:      remediation.StatusProposed,
 					CreatedBy:   "automation",
 					CreatedAt:   time.Now(),
