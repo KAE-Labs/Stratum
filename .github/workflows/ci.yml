@@ -105,7 +105,8 @@ jobs:
   # Playwright smoke (login -> resource tree). Non-blocking: it needs a running
   # full stack, so it never gates the pipeline.
   e2e:
-    runs-on: ubuntu-latest
+    # Playwright supports a new Ubuntu only some time after ubuntu-latest moves.
+    runs-on: ubuntu-24.04
     continue-on-error: true
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
