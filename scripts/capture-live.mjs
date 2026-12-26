@@ -24,7 +24,7 @@ const browser = await chromium.launch()
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
 const p = await ctx.newPage()
 
-await p.goto(`${BASE}/login`, { waitUntil: 'networkidle' })
+await p.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' })
 await p.locator('input[autocomplete="username"]').fill('demo-admin')
 await p.locator('input[autocomplete="current-password"]').fill('demo-admin-pw')
 await p.getByRole('button', { name: /sign in|log in/i }).click()
@@ -39,7 +39,7 @@ await p.waitForURL((u) => !u.pathname.endsWith('/login'), { timeout: 12000 })
 const LAB = process.env.LAB_NODE_ID || ''
 const GRAFANA = process.env.GRAFANA_ID || ''
 const url = LAB && GRAFANA ? `${BASE}/resources?node=${LAB}&container=${GRAFANA}` : `${BASE}/resources`
-await p.goto(url, { waitUntil: 'networkidle' })
+await p.goto(url, { waitUntil: 'domcontentloaded' })
 await sleep(5000) // let the UID/GID visualizer resolve via live docker exec + SSH
 await light(p)
 await p.screenshot({ path: path.join(OUT, 'uid-gid-visualizer.png') })

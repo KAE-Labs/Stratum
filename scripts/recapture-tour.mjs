@@ -46,7 +46,7 @@ await visit('/'); await dwell(6)
 await visit('/resources'); await dwell(2)
 for (const txt of ['demo-prox', 'demo-docker', 'media', 'monitoring']) {
   const el = p.getByText(txt, { exact: false }).first()
-  if (await el.count().catch(() => 0)) { await el.click().catch(() => {}); await grab(); await sleep(350) }
+  if (await el.count().catch(() => 0)) { await el.click({ timeout: 2000 }).catch(() => {}); await grab(); await sleep(350) }
 }
 await dwell(3)
 await visit('/cve'); await dwell(7)

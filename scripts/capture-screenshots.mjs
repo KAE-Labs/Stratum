@@ -70,7 +70,7 @@ async function shot(page, name, { full = false } = {}) {
 }
 
 async function login(page) {
-  await page.goto(`${BASE}/login`, { waitUntil: 'networkidle' })
+  await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' })
   await page.locator('input[autocomplete="username"]').fill(USER)
   await page.locator('input[autocomplete="current-password"]').fill(PASS)
   await page.getByRole('button', { name: /sign in|log in/i }).click()
@@ -90,7 +90,7 @@ async function main() {
   {
     const ctx = await browser.newContext({ viewport: VP })
     const page = await ctx.newPage()
-    await page.goto(`${BASE}/login`, { waitUntil: 'networkidle' })
+    await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' })
     await light(page)
     await page.locator('input[autocomplete="username"]').fill('admin')
     await page.locator('input[autocomplete="current-password"]').fill('••••••••')
@@ -114,19 +114,19 @@ async function main() {
 
   // ---- dashboard.png ----
   await tryShot('dashboard', async () => {
-    await authPage.goto(`${BASE}/`, { waitUntil: 'networkidle' })
+    await authPage.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' })
     await sleep(1500)
     await shot(authPage, 'dashboard.png')
   })
 
   // ---- resource-tree.png : expand a node, then a container ----
   await tryShot('resource-tree', async () => {
-    await authPage.goto(`${BASE}/resources`, { waitUntil: 'networkidle' })
+    await authPage.goto(`${BASE}/resources`, { waitUntil: 'domcontentloaded' })
     await sleep(1200)
     // Expand every collapsed node/stack row we can find (chevrons / node rows).
-    for (const txt of ['demo-prox', 'demo-docker', 'media', 'monitoring', 'db']) {
+    for (const txt of ['demo-prox', 'demo-docker', 'media', 'monitoring', 'demo-lab']) {
       const el = authPage.getByText(txt, { exact: false }).first()
-      if (await el.count().catch(() => 0)) { await el.click().catch(() => {}); await sleep(400) }
+      if (await el.count().catch(() => 0)) { await el.click({ timeout: 2000 }).catch(() => {}); await sleep(400) }
     }
     await sleep(600)
     await shot(authPage, 'resource-tree.png')
@@ -134,49 +134,25 @@ async function main() {
 
   // ---- cve.png ----
   await tryShot('cve', async () => {
-    await authPage.goto(`${BASE}/cve`, { waitUntil: 'networkidle' })
+    await authPage.goto(`${BASE}/cve`, { waitUntil: 'domcontentloaded' })
     await sleep(1500)
     await shot(authPage, 'cve.png')
   })
 
-  // ---- remediation-approval.png : Security page, open a proposal, trigger step-up ----
-  await tryShot('remediation-approval', async () => {
-    await authPage.goto(`${BASE}/security`, { waitUntil: 'networkidle' })
+  // ---- security-audit.png ----
+  await tryShot('security-audit', async () => {
+    await authPage.goto(`${BASE}/security`, { waitUntil: 'domcontentloaded' })
     await sleep(1500)
-    // If there's a node selector, pick the docker node that owns the proposal.
+    // Pick the docker node, then wait for its live posture score.
     const sel = authPage.locator('select').first()
-    if (await sel.count().catch(() => 0)) {
-      await sel.selectOption({ label: /demo-docker/i }).catch(() => {})
-      await sleep(800)
-    }
-    // Click an Approve/Execute button to raise the step-up (TOTP) modal.
-    const approve = authPage.getByRole('button', { name: /approve|execute/i }).first()
-    if (await approve.count().catch(() => 0)) { await approve.click().catch(() => {}); await sleep(800) }
-    await shot(authPage, 'remediation-approval.png')
+    const value = await sel.locator('option', { hasText: 'demo-docker' }).first().getAttribute('value')
+    await sel.selectOption(value)
+    await authPage.getByText(/\d+\/100/).first().waitFor({ timeout: 60000 })
+    await shot(authPage, 'security-audit.png')
   })
 
-  // ---- diagnostic.png + uid-gid-visualizer.png : container detail (best-effort;
-  //      these compute live and may show an empty/unavailable state for fake nodes) ----
-  await tryShot('uid-gid + diagnostic', async () => {
-    await authPage.goto(`${BASE}/resources`, { waitUntil: 'networkidle' })
-    await sleep(1000)
-    for (const txt of ['demo-docker', 'monitoring', 'grafana']) {
-      const el = authPage.getByText(txt, { exact: false }).first()
-      if (await el.count().catch(() => 0)) { await el.click().catch(() => {}); await sleep(500) }
-    }
-    await sleep(800)
-    await shot(authPage, 'uid-gid-visualizer.png')
-    // Try the "why is this broken?" path.
-    const pathInput = authPage.locator('input[placeholder*="/var/data"], input[placeholder^="/"]').first()
-    if (await pathInput.count().catch(() => 0)) {
-      await pathInput.fill('/opt/demo/grafana').catch(() => {})
-      await authPage.getByRole('button', { name: /analyze/i }).first().click().catch(() => {})
-      await sleep(800)
-      const why = authPage.getByRole('button', { name: /why is this broken/i }).first()
-      if (await why.count().catch(() => 0)) { await why.click().catch(() => {}); await sleep(1000) }
-    }
-    await shot(authPage, 'diagnostic.png')
-  })
+  // diagnostic.png + uid-gid-visualizer.png need a live container: see
+  // capture-live.mjs.
 
   await authCtx.close()
 
@@ -193,13 +169,13 @@ async function main() {
     const frames = []
     const grab = async () => { await light(p); frames.push(await p.screenshot({ type: 'png' })) }
     const dwell = async (n, ms = 320) => { for (let i = 0; i < n; i++) { await grab(); await sleep(ms) } }
-    const visit = async (url) => { await p.goto(`${BASE}${url}`, { waitUntil: 'networkidle' }); await sleep(600) }
+    const visit = async (url) => { await p.goto(`${BASE}${url}`, { waitUntil: 'domcontentloaded' }); await sleep(600) }
 
     await visit('/'); await dwell(6)                 // dashboard
     await visit('/resources'); await dwell(2)
     for (const txt of ['demo-prox', 'demo-docker', 'media', 'monitoring']) {
       const el = p.getByText(txt, { exact: false }).first()
-      if (await el.count().catch(() => 0)) { await el.click().catch(() => {}); await grab(); await sleep(350) }
+      if (await el.count().catch(() => 0)) { await el.click({ timeout: 2000 }).catch(() => {}); await grab(); await sleep(350) }
     }
     await dwell(3)
     await visit('/cve'); await dwell(7)
