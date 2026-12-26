@@ -178,7 +178,7 @@ type deployBody struct {
 // DeployTemplate renders the template and brings the stack up on a node via
 // `docker compose up -d` over SSH. Admin-gated + audited.
 func (h *Handlers) DeployTemplate(w http.ResponseWriter, r *http.Request) {
-	if !h.requireAdmin(w, r) {
+	if !h.requireAdminStepUp(w, r) {
 		return
 	}
 	t, err := h.Store.GetTemplate(r.Context(), chi.URLParam(r, "id"))

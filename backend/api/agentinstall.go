@@ -31,7 +31,7 @@ func agentBearer(r *http.Request) string {
 // agentTokenAllowed applies the per-IP rate limit shared by the token-authed
 // agent endpoints.
 func (h *Handlers) agentTokenAllowed(w http.ResponseWriter, r *http.Request) bool {
-	if !h.AgentTokenLimiter.Allow(clientIP(r)) {
+	if !h.AgentTokenLimiter.Allow(h.clientIP(r)) {
 		writeError(w, http.StatusTooManyRequests, "rate_limited")
 		return false
 	}

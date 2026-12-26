@@ -1,4 +1,5 @@
 import { useAuthStore } from '../store/auth'
+import { ensureStepUp, fetchWithStepUp } from './api'
 
 const CHUNK_SIZE = 4 * 1024 * 1024 // 4 MB
 
@@ -114,11 +115,13 @@ async function finishUpload(
     `/api/nodes/${nodeId}/fs/upload/finish` +
     `?path=${encodeURIComponent(targetPath)}&overwrite=${overwrite}`
 
-  const res = await fetch(url, {
+  // The step-up window may have lapsed during a long upload; the uploaded bytes
+  // are kept while the user confirms again.
+  const res = await fetchWithStepUp(url, () => ({
     method: 'POST',
     headers: authHeaders(),
     signal,
-  })
+  }))
 
   if (res.status === 409) {
     const body = (await res.json()) as { error: string }
@@ -195,6 +198,10 @@ export async function runChunkedUpload(
 ): Promise<UploadFinishResponse> {
   const { nodeId, file, targetPath, onProgress, signal } = opts
 
+  if (signal.aborted) throw new UploadAbortedError()
+
+  // Ask for the 2FA code up front, not after the file has been sent.
+  await ensureStepUp()
   if (signal.aborted) throw new UploadAbortedError()
 
   const received = await getUploadStatus(nodeId, targetPath, signal)

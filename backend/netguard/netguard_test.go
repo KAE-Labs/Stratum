@@ -67,3 +67,19 @@ func TestTransport_AllowsLoopbackAndAllowlist(t *testing.T) {
 		t.Errorf("allowlisted host: err = %q, must not be refused", e)
 	}
 }
+
+
+func TestRefuseLinkLocal(t *testing.T) {
+	for addr, refused := range map[string]bool{
+		"169.254.169.254:80":         true,
+		"[::ffff:169.254.169.254]:80": true,
+		"[fe80::1%eth0]:80":          true,
+		"192.168.1.10:80":            false, // LAN targets are the point of uptime checks
+		"127.0.0.1:80":               false,
+		"[2001:db8::1]:443":          false,
+	} {
+		if err := RefuseLinkLocal("tcp", addr, nil); (err != nil) != refused {
+			t.Errorf("RefuseLinkLocal(%s) = %v, want refused=%v", addr, err, refused)
+		}
+	}
+}

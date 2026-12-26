@@ -235,3 +235,20 @@ func TestLoadNoEncryptionKeySource(t *testing.T) {
 		t.Errorf("error should mention ENCRYPTION_KEY, got: %v", err)
 	}
 }
+
+func TestLoadTrustedProxies(t *testing.T) {
+	baseEnv(t)
+	t.Setenv("STRATUM_TRUSTED_PROXIES", "")
+	if cfg, err := Load(); err != nil || len(cfg.TrustedProxies) != 0 {
+		t.Fatalf("unset: proxies=%v err=%v, want none", cfg.TrustedProxies, err)
+	}
+	t.Setenv("STRATUM_TRUSTED_PROXIES", "10.0.0.1, 172.16.0.0/12")
+	cfg, err := Load()
+	if err != nil || len(cfg.TrustedProxies) != 2 || cfg.TrustedProxies[0].Bits() != 32 {
+		t.Fatalf("proxies=%v err=%v, want 10.0.0.1/32 and 172.16.0.0/12", cfg.TrustedProxies, err)
+	}
+	t.Setenv("STRATUM_TRUSTED_PROXIES", "nginx")
+	if _, err := Load(); err == nil {
+		t.Error("expected an error for a hostname")
+	}
+}

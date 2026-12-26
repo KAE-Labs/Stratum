@@ -25,7 +25,10 @@ type setFeatureRequest struct {
 	Enabled bool `json:"enabled"`
 }
 
-// SetFeature toggles a feature flag (admin). Audited.
+// SetFeature toggles a feature flag (admin). Audited. Changing the step-up flag
+// itself needs a step-up while it is on: otherwise the control could be switched
+// off by exactly the session it is meant to stop. Turning it on is free, because
+// requireStepUp is a no-op while the flag is off.
 func (h *Handlers) SetFeature(w http.ResponseWriter, r *http.Request) {
 	if !h.requireAdmin(w, r) {
 		return
@@ -33,6 +36,9 @@ func (h *Handlers) SetFeature(w http.ResponseWriter, r *http.Request) {
 	key := chi.URLParam(r, "key")
 	if !features.Valid(key) {
 		writeError(w, http.StatusBadRequest, "unknown_feature")
+		return
+	}
+	if key == features.FlagActionStepUp && !h.requireStepUp(w, r) {
 		return
 	}
 	var req setFeatureRequest

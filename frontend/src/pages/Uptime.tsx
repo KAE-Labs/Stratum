@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Activity, Plus, Pencil, Trash2, Loader, ChevronDown, ChevronUp, Clock } from 'lucide-react'
 import { AppShell } from '../components/layout/AppShell'
+import { useCan } from '../lib/roles'
 import { StatusPill } from '../components/uptime/StatusPill'
 import { MonitorForm } from '../components/uptime/MonitorForm'
 import { LineChart } from '../components/metrics/LineChart'
@@ -169,6 +170,7 @@ interface MonitorRowProps {
 
 function MonitorRow({ monitor, onEdit, onDelete }: MonitorRowProps) {
   const [expanded, setExpanded] = useState(false)
+  const { isOperator } = useCan()
 
   return (
     <div
@@ -208,34 +210,38 @@ function MonitorRow({ monitor, onEdit, onDelete }: MonitorRowProps) {
           )}
         </button>
 
-        <button
-          type="button"
-          onClick={() => onEdit(monitor)}
-          className="flex items-center justify-center p-1.5 rounded"
-          style={{
-            background: 'transparent',
-            border: 'none',
-            color: 'var(--text-muted)',
-            cursor: 'pointer',
-          }}
-          title="Edit monitor"
-        >
-          <Pencil size={13} />
-        </button>
-        <button
-          type="button"
-          onClick={() => onDelete(monitor.id)}
-          className="flex items-center justify-center p-1.5 rounded"
-          style={{
-            background: 'transparent',
-            border: 'none',
-            color: 'var(--text-muted)',
-            cursor: 'pointer',
-          }}
-          title="Delete monitor"
-        >
-          <Trash2 size={13} />
-        </button>
+        {isOperator && (
+          <>
+            <button
+              type="button"
+              onClick={() => onEdit(monitor)}
+              className="flex items-center justify-center p-1.5 rounded"
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--text-muted)',
+                cursor: 'pointer',
+              }}
+              title="Edit monitor"
+            >
+              <Pencil size={13} />
+            </button>
+            <button
+              type="button"
+              onClick={() => onDelete(monitor.id)}
+              className="flex items-center justify-center p-1.5 rounded"
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--text-muted)',
+                cursor: 'pointer',
+              }}
+              title="Delete monitor"
+            >
+              <Trash2 size={13} />
+            </button>
+          </>
+        )}
       </div>
 
       {expanded && (
@@ -250,6 +256,7 @@ function MonitorRow({ monitor, onEdit, onDelete }: MonitorRowProps) {
 // ---- Main page ----
 
 export default function Uptime() {
+  const { isOperator } = useCan()
   const { data, isLoading, isError } = useUptimeMonitors()
   const { mutate: create, isPending: isCreating } = useCreateUptimeMonitor()
   const { mutate: update, isPending: isUpdating } = useUpdateUptimeMonitor()
@@ -316,23 +323,25 @@ export default function Uptime() {
               </div>
             )}
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setShowForm(true)
-              setEditTarget(null)
-            }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded text-sm"
-            style={{
-              background: 'var(--accent)',
-              border: 'none',
-              color: '#fff',
-              cursor: 'pointer',
-            }}
-          >
-            <Plus size={14} />
-            Add monitor
-          </button>
+          {isOperator && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowForm(true)
+                setEditTarget(null)
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded text-sm"
+              style={{
+                background: 'var(--accent)',
+                border: 'none',
+                color: '#fff',
+                cursor: 'pointer',
+              }}
+            >
+              <Plus size={14} />
+              Add monitor
+            </button>
+          )}
         </div>
 
         {/* Create form */}
@@ -394,7 +403,9 @@ export default function Uptime() {
           >
             <Clock size={24} className="mx-auto mb-2 opacity-50" />
             <p className="text-sm">No monitors configured yet.</p>
-            <p className="text-xs mt-1">Add one to start tracking endpoint uptime.</p>
+            {isOperator && (
+              <p className="text-xs mt-1">Add one to start tracking endpoint uptime.</p>
+            )}
           </div>
         )}
 

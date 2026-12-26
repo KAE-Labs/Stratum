@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/KAE-Labs/stratum/backend/netguard"
 )
 
 // Checker executes a single monitor check and returns the Result.
@@ -38,8 +40,16 @@ func (c *NetChecker) Check(ctx context.Context, m Monitor) Result {
 
 func checkHTTP(ctx context.Context, m Monitor, start time.Time) Result {
 	timeout := time.Duration(m.TimeoutMs) * time.Millisecond
+	dialer := net.Dialer{Timeout: timeout, Control: netguard.RefuseLinkLocal}
 	client := &http.Client{
 		Timeout: timeout,
+		// One request per client, so don't hold idle connections open.
+		Transport: &http.Transport{
+			Proxy:             http.ProxyFromEnvironment,
+			DialContext:       dialer.DialContext,
+			DisableKeepAlives: true,
+			ForceAttemptHTTP2: true,
+		},
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
@@ -95,7 +105,7 @@ func classifyHTTP(code, elapsedMs, timeoutMs int) CheckStatus {
 
 func checkTCP(ctx context.Context, m Monitor, start time.Time) Result {
 	timeout := time.Duration(m.TimeoutMs) * time.Millisecond
-	d := net.Dialer{Timeout: timeout}
+	d := net.Dialer{Timeout: timeout, Control: netguard.RefuseLinkLocal}
 	conn, err := d.DialContext(ctx, "tcp", m.Target)
 	if err != nil {
 		return errorResult(m, start, fmt.Sprintf("dial: %v", err))
@@ -117,7 +127,7 @@ func checkICMPviaDialer(ctx context.Context, m Monitor, start time.Time) Result 
 	timeout := time.Duration(m.TimeoutMs) * time.Millisecond
 	for _, port := range []string{"7", "80"} {
 		addr := net.JoinHostPort(m.Target, port)
-		d := net.Dialer{Timeout: timeout}
+		d := net.Dialer{Timeout: timeout, Control: netguard.RefuseLinkLocal}
 		conn, err := d.DialContext(ctx, "tcp", addr)
 		if err == nil {
 			conn.Close()
@@ -132,7 +142,7 @@ func checkICMPviaDialer(ctx context.Context, m Monitor, start time.Time) Result 
 	// Last-resort: try UDP dial (will not block on a firewalled host, but
 	// succeeds immediately if the OS can route to the address).
 	addr := net.JoinHostPort(m.Target, "0")
-	d := net.Dialer{Timeout: timeout}
+	d := net.Dialer{Timeout: timeout, Control: netguard.RefuseLinkLocal}
 	conn, err := d.DialContext(ctx, "udp", addr)
 	if err != nil {
 		return errorResult(m, start, fmt.Sprintf("host unreachable: %v", err))

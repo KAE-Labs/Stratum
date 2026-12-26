@@ -53,7 +53,7 @@ func (h *Handlers) requireOperator(w http.ResponseWriter, r *http.Request) bool 
 //
 // The gate is intentionally role-agnostic: every step-up-guarded action is
 // high-risk regardless of who invokes it. Admins who want to opt out disable the
-// feature flag.
+// feature flag, which itself takes a step-up (see SetFeature).
 func (h *Handlers) requireStepUp(w http.ResponseWriter, r *http.Request) bool {
 	if h.TwoFA == nil {
 		return true // 2FA subsystem not wired (e.g. minimal builds/tests)

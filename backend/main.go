@@ -140,8 +140,8 @@ func run(logger *slog.Logger) error {
 		}
 		return clients.Docker, nil
 	}
-	// MVP single-admin: any authenticated user may read any node's logs; RBAC
-	// (feature 30) will replace this with a per-node read-access check.
+	// The operator role is enforced in the LogsSubscribe handler; this hook is
+	// where a per-node read-access check would go.
 	logsMgr := logtail.NewManager(dockerForNode, h, func(context.Context, string, string) (bool, error) { return true, nil })
 	mountIdx := mountindex.New(store, dockerForNode, 30*time.Second)
 	securityScanner := security.NewScanner(store, security.ClientProvider(dockerForNode), containerUsers, 30*time.Second)
@@ -419,6 +419,10 @@ func run(logger *slog.Logger) error {
 		// Per-IP: ~8 quick login tries then 1 per 2s (brute-force defense without
 		// blocking a fat-fingering legit user); AI asks throttled 1 per 3s, burst 4.
 		LoginLimiter: api.NewKeyedLimiter(2*time.Second, 8),
+		// Per-user: 6 quick code entries, then 1 per minute. A 6-digit code is only
+		// strong while guesses are scarce.
+		TwoFALimiter:   api.NewKeyedLimiter(time.Minute, 6),
+		TrustedProxies: cfg.TrustedProxies,
 		AIAskLimiter: api.NewKeyedLimiter(3*time.Second, 4),
 		// Agent enroll/binary are token-authed and internet/LAN-reachable; throttle
 		// per IP (enroll is a cert-issuance oracle if a token leaks).

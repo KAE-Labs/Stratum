@@ -34,6 +34,10 @@ func (h *Handlers) FSUploadStatus(w http.ResponseWriter, r *http.Request) {
 // individually audited (high volume) — the completed upload is audited in
 // FSUploadFinish. On an offset mismatch it returns 409 with the true received
 // count so the client can re-sync.
+//
+// The first chunk (offset 0, the only one that can create the temp file) needs a
+// step-up; later chunks do not, so an upload longer than the step-up window can
+// complete. FSUploadFinish, which puts the file in place, checks again.
 func (h *Handlers) FSUploadChunk(w http.ResponseWriter, r *http.Request) {
 	if !h.requireAdmin(w, r) {
 		return
@@ -42,6 +46,9 @@ func (h *Handlers) FSUploadChunk(w http.ResponseWriter, r *http.Request) {
 	offset, err := strconv.ParseInt(q.Get("offset"), 10, 64)
 	if err != nil || offset < 0 {
 		writeError(w, http.StatusBadRequest, "invalid_offset")
+		return
+	}
+	if offset == 0 && !h.requireStepUp(w, r) {
 		return
 	}
 	body := http.MaxBytesReader(w, r.Body, uploadChunkMax+1)
@@ -61,7 +68,7 @@ func (h *Handlers) FSUploadChunk(w http.ResponseWriter, r *http.Request) {
 // audited "file uploaded" event (filename, size, source IP, user). Requires
 // ?overwrite=true to replace an existing file.
 func (h *Handlers) FSUploadFinish(w http.ResponseWriter, r *http.Request) {
-	if !h.requireAdmin(w, r) {
+	if !h.requireAdminStepUp(w, r) {
 		return
 	}
 	q := r.URL.Query()

@@ -39,7 +39,7 @@ type createStackBody struct {
 // to the specified directory and running docker compose up -d. Admin-gated and
 // audited. The directory must not already contain a compose file.
 func (h *Handlers) CreateStack(w http.ResponseWriter, r *http.Request) {
-	if !h.requireAdmin(w, r) {
+	if !h.requireAdminStepUp(w, r) {
 		return
 	}
 
@@ -209,7 +209,7 @@ type redeployBody struct {
 // Pre-redeploy: snapshots all containers in the project. Admin-gated + audited.
 // Secrets are injected at runtime via --env; never written to disk.
 func (h *Handlers) RedeployStack(w http.ResponseWriter, r *http.Request) {
-	if !h.requireAdmin(w, r) {
+	if !h.requireAdminStepUp(w, r) {
 		return
 	}
 

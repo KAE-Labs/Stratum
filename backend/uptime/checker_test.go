@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/KAE-Labs/stratum/backend/db"
@@ -342,5 +343,18 @@ func TestDbToMonitor_NilNodeID(t *testing.T) {
 	got := dbToMonitor(src)
 	if got.NodeID != nil {
 		t.Errorf("NodeID: got %v, want nil", got.NodeID)
+	}
+}
+
+func TestCheckRefusesMetadataAddress(t *testing.T) {
+	for _, m := range []Monitor{
+		{Type: CheckHTTP, Target: "http://169.254.169.254/", TimeoutMs: 1000},
+		{Type: CheckTCP, Target: "169.254.169.254:80", TimeoutMs: 1000},
+		{Type: CheckICMP, Target: "169.254.169.254", TimeoutMs: 1000},
+	} {
+		r := (&NetChecker{}).Check(context.Background(), m)
+		if r.Status != StatusDown || !strings.Contains(r.Error, "refusing") {
+			t.Errorf("%s: status=%s error=%q, want a refusal", m.Type, r.Status, r.Error)
+		}
 	}
 }

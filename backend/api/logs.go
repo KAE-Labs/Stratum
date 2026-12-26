@@ -62,7 +62,11 @@ func (h *Handlers) resolveLogContainer(w http.ResponseWriter, r *http.Request) (
 
 // LogsSubscribe authorizes + starts (refcounted) a container's log tailer and
 // grants the caller's WS connection the logs:<dockerID> topic server-side.
+// Operator-gated: container logs routinely contain tokens and personal data.
 func (h *Handlers) LogsSubscribe(w http.ResponseWriter, r *http.Request) {
+	if !h.requireOperator(w, r) {
+		return
+	}
 	ctr, clientID, ok := h.resolveLogContainer(w, r)
 	if !ok {
 		return

@@ -43,8 +43,9 @@ Stratum itself guarantees — not what the underlying host OS or network provide
 
 ### Separation of duties
 
-- **Viewer** — read-only; no mutations.
-- **Operator** — can start, stop, restart containers and view logs; cannot
+- **Viewer** — read-only; no mutations, no container logs, no host file details.
+- **Operator** — can start, stop, restart containers, view logs, and manage uptime
+  monitors; cannot
   approve destructive proposals or manage users.
 - **Admin** — full access, including destructive remediation approval, RBAC
   management, and secret reveal.
@@ -169,7 +170,10 @@ PGP is not currently required; plain-text email is fine.
 | Proxmox TLS | Certificate verification **on** by default; `InsecureSkipVerify` is per-node opt-in for homelab self-signed certs and must be enabled explicitly per endpoint |
 | AI egress | Dial-time SSRF guard blocks private/link-local/metadata addresses; loopback (local Ollama) allowed, LAN hosts via `STRATUM_EGRESS_ALLOW_HOSTS` |
 | Metrics endpoint | `/metrics` requires `STRATUM_METRICS_TOKEN` bearer, or loopback-only when unset |
-| Brute-force defense | Per-IP rate limit on login and AI-ask |
+| Brute-force defense | Per-IP rate limit on login and AI-ask; per-user limit on 2FA codes. Behind a proxy, set `STRATUM_TRUSTED_PROXIES` so limits apply per client |
+| Step-up scope | TOTP step-up for terminal, scripts, host file writes, crontab edits, stack and template deploys, deletes, secret reveal, user changes, and turning step-up itself off |
+| Sessions | Changing or resetting a password revokes every existing refresh session |
+| Browser hardening | CSP, frame denial, and nosniff headers from the bundled nginx |
 | Remediation gating | Positive allowlist + TOTP step-up (fail-closed) |
 | Audit trail | Append-only activity log, all mutations |
 | CVE scanning | Trivy (preferred) or Grype, per image digest |

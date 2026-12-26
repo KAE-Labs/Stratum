@@ -1,5 +1,6 @@
 import { Loader, AlertTriangle } from 'lucide-react'
 import { useFileVerdict } from '../../lib/api/permissions'
+import { ApiError } from '../../lib/api'
 
 interface PermChipProps {
   label: string
@@ -54,7 +55,7 @@ interface FileUidPanelProps {
 }
 
 export function FileUidPanel({ containerId, hostPath }: FileUidPanelProps) {
-  const { data, isLoading, isError } = useFileVerdict(containerId, hostPath)
+  const { data, isLoading, isError, error } = useFileVerdict(containerId, hostPath)
 
   if (isLoading) {
     return (
@@ -72,8 +73,9 @@ export function FileUidPanel({ containerId, hostPath }: FileUidPanelProps) {
       <div className="flex items-center gap-2 px-4 py-3">
         <AlertTriangle size={13} style={{ color: 'var(--status-warn)' }} />
         <span className="text-xs" style={{ color: 'var(--status-warn)' }}>
-          Unable to analyze this path. Check that the container is running and
-          the path exists.
+          {error instanceof ApiError && error.status === 403
+            ? 'Analyzing file ownership requires the operator role.'
+            : 'Unable to analyze this path. Check that the container is running and the path exists.'}
         </span>
       </div>
     )

@@ -179,8 +179,12 @@ func (h *Handlers) UIDAnalysisJSON(w http.ResponseWriter, r *http.Request) {
 }
 
 // FileUID returns the full DAC access verdict for a host file vs the container's
-// effective identity.
+// effective identity. Operator-gated like the host-FS reads and the diagnostic:
+// it stats arbitrary host paths.
 func (h *Handlers) FileUID(w http.ResponseWriter, r *http.Request) {
+	if !h.requireOperator(w, r) {
+		return
+	}
 	ctr, clients, ok := h.resolveContainer(w, r)
 	if !ok {
 		return

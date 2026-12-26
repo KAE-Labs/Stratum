@@ -29,9 +29,10 @@ type setCronBody struct {
 	Content string `json:"content"`
 }
 
-// SetCron installs a user's full crontab content. Admin-gated + audited.
+// SetCron installs a user's full crontab content. Admin + step-up, audited:
+// a cron entry is a root shell on a delay.
 func (h *Handlers) SetCron(w http.ResponseWriter, r *http.Request) {
-	if !h.requireAdmin(w, r) {
+	if !h.requireAdminStepUp(w, r) {
 		return
 	}
 	nodeID := chi.URLParam(r, "id")

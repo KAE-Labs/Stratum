@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -38,7 +39,7 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 	// Per-IP throttle before any work: login is unauthenticated and a brute-force
 	// / credential-stuffing target. Keyed by client IP so one attacker can't lock
 	// out other users (a shared limiter would).
-	if !h.LoginLimiter.Allow(clientIP(r)) {
+	if !h.LoginLimiter.Allow(h.clientIP(r)) {
 		writeError(w, http.StatusTooManyRequests, "rate_limited")
 		return
 	}
@@ -66,6 +67,13 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 	if h.TwoFA != nil && h.TwoFA.Enabled(r.Context(), user.ID) {
 		if req.TOTP == "" {
 			writeError(w, http.StatusUnauthorized, "totp_required")
+			return
+		}
+		// Keyed separately from in-app codes, so login attempts by someone who
+		// has the password cannot block a signed-in user's confirmations.
+		if !h.TwoFALimiter.Allow("login:" + user.ID) {
+			h.logLogin(r, &user.ID, activity.ResultError)
+			writeError(w, http.StatusTooManyRequests, "rate_limited")
 			return
 		}
 		if err := h.TwoFA.VerifyLogin(r.Context(), user.ID, req.TOTP); err != nil {
@@ -162,7 +170,7 @@ func (h *Handlers) newSessionCookie(w http.ResponseWriter, r *http.Request, user
 		UserID:      userID,
 		RefreshHash: hash,
 		UserAgent:   r.UserAgent(),
-		IP:          clientIP(r),
+		IP:          h.clientIP(r),
 		ExpiresAt:   time.Now().Add(refreshTTL),
 	}
 	if err := h.Store.CreateSession(r.Context(), sess); err != nil {
@@ -204,12 +212,30 @@ func parseRefreshCookie(r *http.Request) (sessionID, raw string, ok bool) {
 	return id, token, true
 }
 
-func clientIP(r *http.Request) string {
+// clientIP returns the address of the client. When the connection comes from a
+// configured trusted proxy, that is the X-Real-IP the proxy set; from anywhere
+// else the header is ignored, because any client could send it to dodge the
+// per-IP limits. X-Forwarded-For is not used: it is a list the client can seed.
+func (h *Handlers) clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
 	}
-	return host
+	peer, err := netip.ParseAddr(host)
+	if err != nil {
+		return host
+	}
+	peer = peer.Unmap()
+	for _, p := range h.TrustedProxies {
+		if !p.Contains(peer) {
+			continue
+		}
+		if real, err := netip.ParseAddr(strings.TrimSpace(r.Header.Get("X-Real-IP"))); err == nil {
+			return real.Unmap().WithZone("").String()
+		}
+		break
+	}
+	return peer.String()
 }
 
 func (h *Handlers) logLogin(r *http.Request, userID *string, result string) {
