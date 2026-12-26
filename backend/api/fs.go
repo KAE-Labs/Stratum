@@ -89,7 +89,7 @@ func (h *Handlers) FSReadFile(w http.ResponseWriter, r *http.Request) {
 
 // FSWriteFile replaces a file's content. Honors If-Unmodified-Since -> 412.
 func (h *Handlers) FSWriteFile(w http.ResponseWriter, r *http.Request) {
-	if !h.requireAdmin(w, r) {
+	if !h.requireAdminStepUp(w, r) {
 		return
 	}
 	filePath := r.URL.Query().Get("path")
@@ -141,7 +141,7 @@ func (h *Handlers) FSDownload(w http.ResponseWriter, r *http.Request) {
 // FSUpload streams an uploaded file to the target directory (direct-Append audit
 // only on success; suppresses the middleware's deferred write).
 func (h *Handlers) FSUpload(w http.ResponseWriter, r *http.Request) {
-	if !h.requireAdmin(w, r) {
+	if !h.requireAdminStepUp(w, r) {
 		return
 	}
 	// Suppress the activity middleware's deferred write; we Append directly.
@@ -195,7 +195,7 @@ type fsMkdirBody struct {
 
 // FSMkdir creates a directory.
 func (h *Handlers) FSMkdir(w http.ResponseWriter, r *http.Request) {
-	if !h.requireAdmin(w, r) {
+	if !h.requireAdminStepUp(w, r) {
 		return
 	}
 	var body fsMkdirBody
@@ -218,7 +218,7 @@ type fsRenameBody struct {
 
 // FSRename moves/renames a path.
 func (h *Handlers) FSRename(w http.ResponseWriter, r *http.Request) {
-	if !h.requireAdmin(w, r) {
+	if !h.requireAdminStepUp(w, r) {
 		return
 	}
 	var body fsRenameBody

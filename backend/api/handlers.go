@@ -2,6 +2,7 @@ package api
 
 import (
 	"log/slog"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -114,6 +115,10 @@ type Handlers struct {
 	// expensive external-LLM egress endpoint per client IP. Both fail open when nil.
 	LoginLimiter *keyedLimiter
 	AIAskLimiter *keyedLimiter
+	// TwoFALimiter throttles TOTP/recovery code entry per user.
+	TwoFALimiter *keyedLimiter
+	// TrustedProxies are the peers whose X-Real-IP header is believed.
+	TrustedProxies []netip.Prefix
 	// AgentTokenLimiter throttles the token-authed agent enroll/binary endpoints
 	// per client IP (enroll is a cert-issuance oracle; binary is a bandwidth sink).
 	AgentTokenLimiter *keyedLimiter

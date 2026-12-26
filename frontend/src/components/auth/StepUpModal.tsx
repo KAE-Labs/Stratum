@@ -48,6 +48,8 @@ export function StepUpModal() {
         } else {
           setError('Verification failed.')
         }
+      } else if (err instanceof ApiError && err.status === 429) {
+        setError('Too many attempts — wait a minute and try again.')
       } else {
         setError('Unexpected error.')
       }

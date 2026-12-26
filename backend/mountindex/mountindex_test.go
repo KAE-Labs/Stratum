@@ -122,3 +122,15 @@ func TestForwardSharedFlag(t *testing.T) {
 		}
 	}
 }
+
+// The API sends these as JSON; null instead of [] crashed the Resources page on
+// any host without shared mounts.
+func TestEmptyResultsAreNotNil(t *testing.T) {
+	ix, _ := setup(t)
+	if shared, err := ix.Shared(context.Background(), "n1"); err != nil || shared == nil {
+		t.Errorf("Shared = %v, %v; want empty non-nil", shared, err)
+	}
+	if hits, err := ix.Reverse(context.Background(), "n1", "/nothing"); err != nil || hits == nil {
+		t.Errorf("Reverse = %v, %v; want empty non-nil", hits, err)
+	}
+}

@@ -26,6 +26,11 @@ func (h *Handlers) TwoFASetup(w http.ResponseWriter, r *http.Request) {
 		CurrentCode string `json:"current_code"`
 	}
 	_ = decodeJSON(r, &body) // body is optional (absent on first enrollment)
+	// Only a supplied code is a guess; without one this cannot verify anything.
+	if body.CurrentCode != "" && !h.TwoFALimiter.Allow("code:"+user.ID) {
+		writeError(w, http.StatusTooManyRequests, "rate_limited")
+		return
+	}
 	res, err := h.TwoFA.Setup(r.Context(), user.ID, user.Username, body.CurrentCode)
 	if errors.Is(err, twofa.ErrInvalidCode) {
 		writeError(w, http.StatusBadRequest, "reenroll_requires_code")
@@ -45,6 +50,10 @@ type totpCodeBody struct {
 // TwoFAEnable activates 2FA after verifying a code. Audited.
 func (h *Handlers) TwoFAEnable(w http.ResponseWriter, r *http.Request) {
 	user, _ := middleware.UserFromContext(r.Context())
+	if !h.TwoFALimiter.Allow("code:" + user.ID) {
+		writeError(w, http.StatusTooManyRequests, "rate_limited")
+		return
+	}
 	var body totpCodeBody
 	if err := decodeJSON(r, &body); err != nil || body.Code == "" {
 		writeError(w, http.StatusBadRequest, "code_required")
@@ -64,6 +73,10 @@ func (h *Handlers) TwoFAEnable(w http.ResponseWriter, r *http.Request) {
 // TwoFADisable turns off 2FA after verifying a code (TOTP or recovery). Audited.
 func (h *Handlers) TwoFADisable(w http.ResponseWriter, r *http.Request) {
 	user, _ := middleware.UserFromContext(r.Context())
+	if !h.TwoFALimiter.Allow("code:" + user.ID) {
+		writeError(w, http.StatusTooManyRequests, "rate_limited")
+		return
+	}
 	var body totpCodeBody
 	if err := decodeJSON(r, &body); err != nil || body.Code == "" {
 		writeError(w, http.StatusBadRequest, "code_required")
@@ -85,6 +98,10 @@ func (h *Handlers) TwoFADisable(w http.ResponseWriter, r *http.Request) {
 // accepted here (they'd be burned on routine confirmations). Audited.
 func (h *Handlers) TwoFAChallenge(w http.ResponseWriter, r *http.Request) {
 	user, _ := middleware.UserFromContext(r.Context())
+	if !h.TwoFALimiter.Allow("code:" + user.ID) {
+		writeError(w, http.StatusTooManyRequests, "rate_limited")
+		return
+	}
 	if !h.TwoFA.Enabled(r.Context(), user.ID) {
 		writeError(w, http.StatusBadRequest, "2fa_not_enabled")
 		return

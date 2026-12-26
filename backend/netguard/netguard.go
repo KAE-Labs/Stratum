@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -26,6 +27,22 @@ func blocked(ip net.IP) bool {
 		ip.IsLinkLocalUnicast() ||
 		ip.IsLinkLocalMulticast() ||
 		ip.IsPrivate()
+}
+
+// RefuseLinkLocal is a net.Dialer Control function that rejects link-local
+// destinations, which include the cloud-metadata endpoint 169.254.169.254. It
+// runs on the resolved address, so a hostname pointing there is refused too.
+// Unlike Transport it permits private addresses: it is for features, such as
+// uptime checks, whose purpose is to reach the operator's own network.
+func RefuseLinkLocal(_, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	if ip := net.ParseIP(strings.SplitN(host, "%", 2)[0]); ip == nil || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
+		return fmt.Errorf("netguard: refusing to connect to link-local address %s", host)
+	}
+	return nil
 }
 
 // Transport clones http.DefaultTransport and replaces its dialer with one that

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -56,6 +57,11 @@ type Config struct {
 	// Ollama. Loopback is always allowed. From STRATUM_EGRESS_ALLOW_HOSTS (CSV).
 	EgressAllowHosts []string
 
+	// TrustedProxies are the reverse proxies whose X-Real-IP header is believed
+	// when working out a client's address. From STRATUM_TRUSTED_PROXIES (CSV of
+	// IPs or CIDRs); empty means the header is always ignored.
+	TrustedProxies []netip.Prefix
+
 	// AgentBinDir holds the per-arch agent binaries the backend serves to the
 	// install script. Defaults to /app/agent-bin (where the Docker image bakes
 	// them). From AGENT_BIN_DIR.
@@ -72,6 +78,23 @@ func splitCSV(s string) []string {
 		}
 	}
 	return out
+}
+
+// parsePrefixes parses a comma-separated list of IPs and CIDRs.
+func parsePrefixes(s string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, part := range splitCSV(s) {
+		if addr, err := netip.ParseAddr(part); err == nil {
+			out = append(out, netip.PrefixFrom(addr, addr.BitLen()))
+			continue
+		}
+		p, err := netip.ParsePrefix(part)
+		if err != nil {
+			return nil, fmt.Errorf("config: STRATUM_TRUSTED_PROXIES: %q is not an IP address or CIDR", part)
+		}
+		out = append(out, p.Masked())
+	}
+	return out, nil
 }
 
 // Load reads configuration from the environment and validates it.
@@ -91,6 +114,12 @@ func Load() (*Config, error) {
 		EgressAllowHosts: splitCSV(os.Getenv("STRATUM_EGRESS_ALLOW_HOSTS")),
 		AgentBinDir:      os.Getenv("AGENT_BIN_DIR"),
 	}
+
+	proxies, err := parsePrefixes(os.Getenv("STRATUM_TRUSTED_PROXIES"))
+	if err != nil {
+		return nil, err
+	}
+	cfg.TrustedProxies = proxies
 
 	if cfg.AgentBinDir == "" {
 		cfg.AgentBinDir = "/app/agent-bin"

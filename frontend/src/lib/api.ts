@@ -64,12 +64,40 @@ async function submitStepUpCode(code: string): Promise<void> {
 export { submitStepUpCode }
 
 /**
+ * Confirm step-up before starting work that is expensive to repeat, such as a
+ * large upload. Shows the challenge (or enrollment) modal when needed; throws if
+ * the user cancels. The server still checks each protected request itself.
+ */
+export function ensureStepUp(): Promise<unknown> {
+  return apiPost('/api/stepup/preflight', {})
+}
+
+/**
  * Exported for raw-fetch call sites that can't route through apiFetch.
  * Shows the step-up modal and resolves when the challenge succeeds.
  * Throws with message "step_up_cancelled" if the user cancels.
  */
 export function requestStepUp(): Promise<void> {
   return useStepUpStore.getState().prompt()
+}
+
+/**
+ * fetch() for raw call sites that hit a step-up-protected route. On a 428 it
+ * shows the matching modal and, after a successful challenge, retries once.
+ * `makeInit` is called per attempt so the retry carries the current token.
+ */
+export async function fetchWithStepUp(url: string, makeInit: () => RequestInit): Promise<Response> {
+  const res = await fetch(url, makeInit())
+  if (res.status !== 428) return res
+  const body = (await res.clone().json().catch(() => ({}))) as { error?: string }
+  if (body.error === '2fa_required') {
+    await requestStepUp()
+    return fetch(url, makeInit())
+  }
+  if (body.error === 'totp_enrollment_required') {
+    await useStepUpStore.getState().promptEnroll().catch(() => undefined)
+  }
+  return res
 }
 
 export async function apiFetch<T>(

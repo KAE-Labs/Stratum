@@ -1,3 +1,4 @@
+import { KaeLabsCredit } from '../brand/Brand'
 import {
   LayoutDashboard,
   HardDrive,
@@ -86,7 +87,7 @@ const navGroups: NavGroup[] = [
     label: 'Monitor',
     children: [
       { icon: <TrendingUp size={14} />, label: 'Metrics', to: '/metrics' },
-      { icon: <ScrollText size={14} />, label: 'Logs', to: '/logs' },
+      { icon: <ScrollText size={14} />, label: 'Logs', to: '/logs', operatorOnly: true },
       { icon: <Radio size={14} />, label: 'Uptime', to: '/uptime', featureFlag: 'feature.uptime_monitoring' },
       { icon: <AlertCircle size={14} />, label: 'Incidents', to: '/incidents', featureFlag: 'feature.incident_timeline' },
       { icon: <Activity size={14} />, label: 'Activity', to: '/activity' },
@@ -453,6 +454,9 @@ export function Sidebar() {
         {pinnedBottom.map(renderPinnedLeaf)}
       </ul>
       <BookmarksSection />
+      <div className="mt-auto px-3 pt-4">
+        <KaeLabsCredit />
+      </div>
     </nav>
   )
 }

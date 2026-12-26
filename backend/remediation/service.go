@@ -98,7 +98,7 @@ func (s *Service) Generate(ctx context.Context, req GenerateRequest, createdBy s
 // Operator may approve non-destructive proposals; Admin only for destructive
 // (enforced additionally at the handler layer).
 func (s *Service) Approve(ctx context.Context, id, approvedBy string) (db.RemediationProposal, error) {
-	p, err := s.store.GetProposal(ctx, id)
+	p, err := s.load(ctx, id)
 	if err != nil {
 		return db.RemediationProposal{}, err
 	}
@@ -122,7 +122,7 @@ func (s *Service) Approve(ctx context.Context, id, approvedBy string) (db.Remedi
 
 // Reject transitions a proposal from proposed → rejected.
 func (s *Service) Reject(ctx context.Context, id string) (db.RemediationProposal, error) {
-	p, err := s.store.GetProposal(ctx, id)
+	p, err := s.load(ctx, id)
 	if err != nil {
 		return db.RemediationProposal{}, err
 	}
@@ -143,7 +143,7 @@ func (s *Service) Reject(ctx context.Context, id string) (db.RemediationProposal
 // proposal to be in StatusApproved — this is the primary no-auto-execute
 // guard. The handler also verifies step-up for destructive proposals.
 func (s *Service) Execute(ctx context.Context, id string) (db.RemediationProposal, error) {
-	p, err := s.store.GetProposal(ctx, id)
+	p, err := s.load(ctx, id)
 	if err != nil {
 		return db.RemediationProposal{}, err
 	}
@@ -183,12 +183,42 @@ func (s *Service) Execute(ctx context.Context, id string) (db.RemediationProposa
 
 // Get returns a single proposal.
 func (s *Service) Get(ctx context.Context, id string) (db.RemediationProposal, error) {
-	return s.store.GetProposal(ctx, id)
+	return s.load(ctx, id)
+}
+
+// load reads a proposal and re-applies the current risk classification.
+func (s *Service) load(ctx context.Context, id string) (db.RemediationProposal, error) {
+	p, err := s.store.GetProposal(ctx, id)
+	if err != nil {
+		return db.RemediationProposal{}, err
+	}
+	return withCurrentRisk(p), nil
+}
+
+// withCurrentRisk raises a pending proposal's stored risk level to whatever the
+// classifier reports now, so a proposal saved by an older version is still held
+// to today's rules. It never lowers the level, and leaves finished proposals
+// untouched as a historical record.
+func withCurrentRisk(p db.RemediationProposal) db.RemediationProposal {
+	if isTerminal(p.Status) {
+		return p
+	}
+	if now := ClassifyRisk(p.Commands); riskRank(now) > riskRank(p.RiskLevel) {
+		p.RiskLevel = now
+	}
+	return p
 }
 
 // List returns proposals; pass empty nodeID for all.
 func (s *Service) List(ctx context.Context, nodeID string) ([]db.RemediationProposal, error) {
-	return s.store.ListProposals(ctx, nodeID)
+	proposals, err := s.store.ListProposals(ctx, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range proposals {
+		proposals[i] = withCurrentRisk(proposals[i])
+	}
+	return proposals, nil
 }
 
 // buildScript joins commands with newlines so they run as a single script,
@@ -196,7 +226,13 @@ func (s *Service) List(ctx context.Context, nodeID string) ([]db.RemediationProp
 func buildScript(commands []string) string {
 	parts := make([]string, 0, len(commands)+1)
 	parts = append(parts, "set -e")
-	parts = append(parts, commands...)
+	for _, c := range commands {
+		// Comments are rated low without being inspected, so they must never
+		// reach the shell (see classifyOne).
+		if !isInert(c) {
+			parts = append(parts, c)
+		}
+	}
 	return strings.Join(parts, "\n")
 }
 

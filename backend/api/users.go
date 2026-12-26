@@ -60,7 +60,9 @@ type createUserRequest struct {
 // Email-invite flows are a follow-on; for now the admin sets an initial
 // password out-of-band. Audited.
 func (h *Handlers) CreateUser(w http.ResponseWriter, r *http.Request) {
-	if !h.requireAdmin(w, r) {
+	// Step-up: a new admin could enroll its own second factor and so pass every
+	// other step-up check.
+	if !h.requireAdminStepUp(w, r) {
 		return
 	}
 	var req createUserRequest
@@ -166,7 +168,8 @@ type changePasswordRequest struct {
 
 // ChangeOwnPassword lets the authenticated user change their own password after
 // re-verifying the current one. Any user (any role) may change their own
-// password. Audited.
+// password. Every existing session is revoked and the caller gets a fresh one, so
+// the change signs out all other devices. Audited.
 func (h *Handlers) ChangeOwnPassword(w http.ResponseWriter, r *http.Request) {
 	actor, ok := middleware.UserFromContext(r.Context())
 	if !ok {
@@ -203,6 +206,16 @@ func (h *Handlers) ChangeOwnPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auditUser(r, "auth.password_change", actor.ID, map[string]string{"username": actor.Username})
+	// The password has changed at this point. Report a failure here rather than
+	// implying that other devices were signed out when they were not.
+	if err := h.Store.RevokeAllUserSessions(r.Context(), actor.ID, time.Now()); err != nil {
+		writeError(w, http.StatusInternalServerError, "session_revoke_failed")
+		return
+	}
+	if err := h.newSessionCookie(w, r, actor.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, "session_failed")
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

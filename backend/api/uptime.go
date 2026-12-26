@@ -142,8 +142,12 @@ func (h *Handlers) GetUptimeMonitor(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, mws)
 }
 
-// CreateUptimeMonitor adds a new monitor. Audited.
+// CreateUptimeMonitor adds a new monitor. Operator-gated (a monitor makes the
+// backend open connections to a caller-chosen address) and audited.
 func (h *Handlers) CreateUptimeMonitor(w http.ResponseWriter, r *http.Request) {
+	if !h.requireOperator(w, r) {
+		return
+	}
 	var body monitorBody
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_body")
@@ -187,8 +191,11 @@ func (h *Handlers) CreateUptimeMonitor(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, toMonitorView(m))
 }
 
-// UpdateUptimeMonitor edits a monitor. Audited.
+// UpdateUptimeMonitor edits a monitor. Operator-gated + audited.
 func (h *Handlers) UpdateUptimeMonitor(w http.ResponseWriter, r *http.Request) {
+	if !h.requireOperator(w, r) {
+		return
+	}
 	id := chi.URLParam(r, "id")
 	var body monitorBody
 	if err := decodeJSON(r, &body); err != nil {
@@ -227,8 +234,12 @@ func (h *Handlers) UpdateUptimeMonitor(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// DeleteUptimeMonitor removes a monitor and its history (CASCADE). Audited.
+// DeleteUptimeMonitor removes a monitor and its history (CASCADE).
+// Operator-gated + audited.
 func (h *Handlers) DeleteUptimeMonitor(w http.ResponseWriter, r *http.Request) {
+	if !h.requireOperator(w, r) {
+		return
+	}
 	id := chi.URLParam(r, "id")
 	if err := h.Store.DeleteUptimeMonitor(r.Context(), id); errors.Is(err, db.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found")
