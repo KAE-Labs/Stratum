@@ -8,7 +8,7 @@ require (
 	github.com/coder/websocket v1.8.17
 	github.com/containerd/errdefs v1.0.0
 	github.com/go-chi/chi/v5 v5.5.0
-	github.com/golang-jwt/jwt/v5 v5.3.1
+	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0
 	github.com/moby/moby/api v1.57.1
 	github.com/moby/moby/client v0.6.4
